@@ -21,6 +21,8 @@ running any clipboard utility or accessing personal media.
 
 - [PureMode](../tests/pure-mode.test.ts) checks binding names, custom keys,
   toggling, shared timestamps and exact command text, including whitespace.
+- [Preview](../tests/preview.test.ts) checks stream inputs and mappings, seeking
+  order, mute, crop filters and the separate command copied to the clipboard.
 - [Clipboard](../tests/clipboard.test.ts) checks detection order, selection
   arguments and a simulated startup failure. The host returns status 0 for
   available utilities and -3 for missing ones. It does not check the system PATH.
@@ -36,13 +38,13 @@ To run just one suite, use `npm test -- tests/crop.test.ts`.
 After the clean install, put mpv and FFmpeg on PATH and run the following
 command with the same Node.js version. Use an mpv build with JavaScript
 (MuJS), JSON IPC and `user-data` support. FFmpeg needs the lavfi color source,
-FFV1 encoder and Matroska muxer.
+FFV1 encoder and Matroska muxer. The preview test also uses `/bin/bash`.
 
 ```sh
 npm run test:integration
 ```
 
-This rebuilds `dist/main.js` and runs [two tests](../tests/integration.mts)
+This rebuilds `dist/main.js` and runs [three tests](../tests/integration.mts)
 in real mpv. CI runs them on Linux and macOS after `npm run check`. The
 fast Jest suite still works without either media tool.
 
@@ -51,11 +53,14 @@ fast Jest suite still works without either media tool.
    primary selection. A third Ctrl+E must restore the null timestamps.
 2. With script options overriding PureMode, the copy key and the selection,
    F8 must send just the path to the clipboard selection.
+3. Ctrl+Shift+W passes a filename containing spaces, quotes, a dollar sign,
+   backticks and backslashes through Bash. Private stand-ins for FFmpeg and the
+   second mpv record argument boundaries and verify the pipe and loop option.
 
 Each test creates a short synthetic clip and a disposable xclip substitute
 in a private temporary directory. mpv uses null outputs, ignores installed
 scripts and configuration, and receives keypresses over a private inherited
-file descriptor. Its PATH contains only the test helper. The tests fail if
+file descriptor. Its PATH contains only the test helpers. The tests fail if
 a required tool is missing, a process times out or an expected result never
 arrives. The player exits when the IPC connection closes.
 
@@ -78,7 +83,12 @@ automation. Coordinate real desktop checks with the maintainer.
    `-lavfi crop=w:h:x:y` in the copied command. Press `c` again to clear it.
 3. Switch PureMode off with Ctrl+P. Ctrl+W should copy the path alone.
    Check the chosen Linux selection or the macOS clipboard.
-4. For changes to shared data, read `user-data/PureMPV` through mpv IPC
+4. Turn PureMode back on with Ctrl+P. For preview changes, use a synthetic
+   clip with spaces, quotes and a literal dollar sign in its name. Set a start,
+   end and crop, then press Ctrl+Shift+W. Check the selected segment plays in
+   a second mpv with the expected crop and mute state. Close the preview and
+   check that the original player is still usable.
+5. For changes to shared data, read `user-data/PureMPV` through mpv IPC
    before selection, after each change and after reset. Compare with the
    [documented shape](../README.md#shared-data-api).
 

@@ -12,16 +12,23 @@ export function loadPureMPV(
   options: Record<string, boolean | string> = {},
   {
     available = ["xclip", "wl-copy", "pbcopy"],
+    path = "/media/Test clip.mkv",
+    streamOpenFilename = "",
+    mute = false,
     window = { width: 960, height: 540 },
   } = {}
 ) {
   const bindings = new Map<string, Binding>();
   const copies: { args: string[]; text: string }[] = [];
+  const runs: string[][] = [];
   const probes: string[][] = [];
   const messages: string[] = [];
   let shared: unknown;
   const observers = new Set<Observer>();
   const properties: Record<string, unknown> = {
+    path,
+    "stream-open-filename": streamOpenFilename,
+    mute: mute ? "yes" : "no",
     width: 1920,
     height: 1080,
     "time-pos": 0,
@@ -55,8 +62,12 @@ export function loadPureMPV(
       bindings.delete(name);
     },
     get_property_native: (name: string) => properties[name],
-    get_property: (name: string) =>
-      name === "path" ? "/media/Test clip.mkv" : undefined,
+    get_property: (name: string) => properties[name],
+    commandv(command: string, ...args: string[]) {
+      expect(command).toBe("run");
+      runs.push(args);
+      return true;
+    },
     set_property_native(name: string, value: unknown) {
       if (name === "user-data/PureMPV") {
         // mpv exposes unset JS values as null to native property readers.
@@ -79,6 +90,7 @@ export function loadPureMPV(
 
   return {
     copies,
+    runs,
     probes,
     messages,
     get keys() {
