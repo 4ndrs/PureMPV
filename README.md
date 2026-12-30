@@ -3,18 +3,25 @@
 Script to get the timestamps, cropping coordinates, and file path of the playing video, for ffmpeg, all from within mpv.
 
 ## Installation
-The script currently supports Linux/macOS and depends on `xclip` or `wl-clipboard` on Linux and `pbcopy` on macOS to copy the data to the primary/clipboard selections. To install, change directory to your mpv scripts folder, and git clone this repository. An appropriate folder will be created:
+
+Download [the latest stable main.js](https://github.com/4ndrs/PureMPV/releases/latest/download/main.js)
+and save it as `PureMPV.js` in your mpv scripts folder (usually
+`~/.config/mpv/scripts/`). On Linux install `xclip` or `wl-clipboard`.
+
+> [!NOTE]
+> **macOS** requires a build with `pbcopy` support. The v1.0.1 release
+> and its checked-in `main.js` in a fresh clone lack it.
+> Use the [archived macOS-compatible build](https://github.com/4ndrs/PureMPV/releases/download/bleeding-edge/main.js)
+> or [build from source](#building). The `bleeding-edge` download is frozen.
+
+Alternatively, clone the repository inside your scripts folder to use the
+checked-in `main.js`. This bundle updates with release preparation. For
+development changes, build from source. Install only one copy of the script.
+
 ```console
 $ cd ~/.config/mpv/scripts
 $ git clone https://github.com/4ndrs/PureMPV.git
 ```
-
-Or if just the script is preferred without downloading the whole source code, downloading the ```main.js``` file from the repository (or one of GitHub's automatic releases) and putting it in your mpv scripts folder is enough.
-
->[!NOTE]
->The ```main.js``` in the repository does not get updated on every commit. For a bleeding-edge release of the file, [click here](https://github.com/4ndrs/PureMPV/releases/download/bleeding-edge/main.js), or if cloned, see [Building](#building).
-
-It would probably be advisable to rename the ```main.js``` file when downloaded individually to avoid conflicts with other scripts in the folder.
 
 ## Usage
 
@@ -135,9 +142,16 @@ key_crop=ctrl+c
 
 ## Building
 
-For building, having npm installed is necessary. To generate the ```main.js``` file with the latest changes, proceed with the following:
+Use the Node.js version in [.nvmrc](.nvmrc) and npm. In a clone outside your
+mpv scripts folder, run the following commands.
 
 ```console
-$ npm ci
-$ npm run build
+$ npm ci --ignore-scripts
+$ npm run check
 ```
+
+Copy `dist/main.js` to your scripts folder as `PureMPV.js`. If you installed
+by cloning directly into your scripts folder, `npm run build` replaces that
+clone's `main.js` with the development build.
+
+See [testing](docs/testing.md) and [manual releases](docs/releases.md).
