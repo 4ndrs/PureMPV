@@ -1,0 +1,105 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+const bundle = readFileSync("dist/main.js", "utf8");
+
+type Mouse = { x: number; y: number };
+type Observer = (name: string, point: Mouse) => void;
+type Binding = { key: string; action: () => void };
+type Subprocess = { name: string; args: string[]; stdin_data?: string };
+
+export function loadPureMPV(
+  options: Record<string, boolean | string> = {},
+  {
+    available = ["xclip", "wl-copy", "pbcopy"],
+    window = { width: 960, height: 540 },
+  } = {}
+) {
+  const bindings = new Map<string, Binding>();
+  const copies: { args: string[]; text: string }[] = [];
+  const probes: string[][] = [];
+  const messages: string[] = [];
+  let shared: unknown;
+  const observers = new Set<Observer>();
+  const properties: Record<string, unknown> = {
+    width: 1920,
+    height: 1080,
+    "time-pos": 0,
+    "mouse-pos": { x: 0, y: 0 },
+  };
+
+  const mp = {
+    options: {
+      read_options(defaults: object, id: string) {
+        expect(id).toBe("PureMPV");
+        Object.assign(defaults, options);
+      },
+    },
+    msg: { error: jest.fn() },
+    create_osd_overlay: () => ({ update: jest.fn(), remove: jest.fn() }),
+    get_osd_size: () => window,
+    observe_property(name: string, format: string, callback: Observer) {
+      expect([name, format]).toEqual(["mouse-pos", "native"]);
+      observers.add(callback);
+    },
+    unobserve_property(callback: Observer) {
+      observers.delete(callback);
+    },
+    osd_message(message: string) {
+      messages.push(message);
+    },
+    add_key_binding(key: string, name: string, action: () => void) {
+      bindings.set(name, { key, action });
+    },
+    remove_key_binding(name: string) {
+      bindings.delete(name);
+    },
+    get_property_native: (name: string) => properties[name],
+    get_property: (name: string) =>
+      name === "path" ? "/media/Test clip.mkv" : undefined,
+    set_property_native(name: string, value: unknown) {
+      if (name === "user-data/PureMPV") {
+        // mpv exposes unset JS values as null to native property readers.
+        shared = JSON.parse(JSON.stringify(value, (_, item) => item ?? null));
+      }
+    },
+    command_native({ name, args, stdin_data }: Subprocess) {
+      expect(name).toBe("subprocess");
+      if (stdin_data !== undefined) {
+        copies.push({ args, text: stdin_data });
+      } else {
+        probes.push(args);
+      }
+      // A missing executable simulates mpv's subprocess startup failure.
+      const utility = args[0] === "command" ? args[2] : args[0];
+      return { status: available.includes(utility) ? 0 : -3 };
+    },
+  };
+  runInNewContext(bundle, { mp, print: jest.fn() });
+
+  return {
+    copies,
+    probes,
+    messages,
+    get keys() {
+      return Object.fromEntries(
+        Array.from(bindings, ([name, binding]) => [name, binding.key])
+      );
+    },
+    get shared() {
+      return shared;
+    },
+    seek(time: number) {
+      properties["time-pos"] = time;
+    },
+    move(x: number, y: number) {
+      properties["mouse-pos"] = { x, y };
+      for (const notify of Array.from(observers)) notify("mouse-pos", { x, y });
+    },
+    press(key: string) {
+      const binding = Array.from(bindings.values()).find((b) => b.key === key);
+      if (!binding) throw new Error("Unbound key: " + key);
+      binding.action();
+    },
+  };
+}
