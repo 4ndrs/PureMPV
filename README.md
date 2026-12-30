@@ -63,7 +63,7 @@ A preview of the currently set settings can be generated pressing <kbd>ctrl</kbd
 Output seeking can be enabled inserting ```input_seeking=no``` in the configuration file.
 
 ## Cropping
-To crop, it is necessary to put the mouse pointer in the starting position of the crop. After that, pressing the keybinding <kbd>c</kbd> will start the cropping mode; position the mouse to the desired location to generate the cropping coordinates. To stop the cropping mode, press the keybinding again. The cropbox will be set if PureMode is on, and just copied if it is off.
+Move the pointer to one corner and press <kbd>c</kbd>. That corner stays fixed even if you move back across it. Move to the opposite corner and press <kbd>c</kbd> again. PureMode saves the crop for the FFmpeg command. With PureMode off, PureMPV copies the coordinates immediately.
 
 ![vivycropbox_animation](https://user-images.githubusercontent.com/31898900/185887111-207cfa6b-610f-4952-a07e-58adafe7a3f9.gif)
 

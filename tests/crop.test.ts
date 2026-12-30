@@ -99,3 +99,27 @@ test("a completed crop survives toggling PureMode and resetting timestamps", () 
     'ffmpeg -i "/media/Test clip.mkv" -lavfi crop=320:180:100:60'
   );
 });
+
+test.each([
+  [70, 110],
+  [110, 70],
+  [70, 70],
+])(
+  "the crop stays anchored at (100, 100) on the way to (120, 120) via (%i, %i)",
+  (x, y) => {
+    const player = loadPureMPV({}, { window: { width: 1920, height: 1080 } });
+    player.move(100, 100);
+    player.press("c");
+    player.move(x, y);
+    player.move(120, 120);
+    player.press("c");
+
+    expect(player.shared).toMatchObject({
+      cropbox: { w: 20, h: 20, x: 100, y: 100 },
+    });
+    player.press("ctrl+w");
+    expect(player.copies[0].text).toBe(
+      'ffmpeg -i "/media/Test clip.mkv" -lavfi crop=20:20:100:100'
+    );
+  }
+);
