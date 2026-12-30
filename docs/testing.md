@@ -28,10 +28,38 @@ running any clipboard utility or accessing personal media.
   default. It checks all four drag directions, scaling, black bars, rounding,
   reset and the cropbox shared with other scripts.
 
-To run just one suite, use `npm test -- tests/crop.test.ts`. Real mpv option
-parsing, event timing, overlay rendering and desktop integration still need
-separate verification. Preview registration is covered without launching
-FFmpeg or a second player.
+To run just one suite, use `npm test -- tests/crop.test.ts`.
+
+## Real mpv integration
+
+After the clean install, put mpv and FFmpeg on PATH and run the following
+command with the same Node.js version. Use an mpv build with JavaScript
+(MuJS), JSON IPC and `user-data` support. FFmpeg needs the lavfi color source,
+FFV1 encoder and Matroska muxer.
+
+```sh
+npm run test:integration
+```
+
+This rebuilds `dist/main.js` and runs [two tests](../tests/integration.mts)
+in real mpv. CI runs them on Linux and macOS after `npm run check`. The
+fast Jest suite still works without either media tool.
+
+1. With default settings, Ctrl+E at 10 and 25 seconds must update
+   `user-data/PureMPV`. Ctrl+W must send the exact FFmpeg command to the
+   primary selection. A third Ctrl+E must restore the null timestamps.
+2. With script options overriding PureMode, the copy key and the selection,
+   F8 must send just the path to the clipboard selection.
+
+Each test creates a short synthetic clip and a disposable xclip substitute
+in a private temporary directory. mpv uses null outputs, ignores installed
+scripts and configuration, and receives keypresses over a private inherited
+file descriptor. Its PATH contains only the test helper. The tests fail if
+a required tool is missing, a process times out or an expected result never
+arrives. The player exits when the IPC connection closes.
+
+Preview playback, graphical crop interaction and real desktop clipboard
+integration still need manual verification.
 
 ## Manual checks
 
