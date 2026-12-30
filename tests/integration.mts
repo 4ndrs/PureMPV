@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import type { Duplex } from "node:stream";
+import { test, type after } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
+
+const emptyCrop = { w: null, h: null, x: null, y: null };
+
+test("mpv shares PureMode timestamps, copies the command and resets", async (t) => {
+  const { command, property, timestamps, clipboard, clip } =
+    await startPlayer(t);
+
+  await command("seek", 10, "absolute+exact");
+  await property("time-pos", 10);
+  await command("keypress", "ctrl+e");
+  await timestamps("00:00:10.000", null);
+  await command("seek", 25, "absolute+exact");
+  await property("time-pos", 25);
+  await command("keypress", "ctrl+e");
+  await timestamps("00:00:10.000", "00:00:25.000");
+  assert.equal(clipboard(), undefined);
+
+  await command("keypress", "ctrl+w");
+  const expected = `-selection\nprimary\nffmpeg -ss 00:00:10.000 -to 00:00:25.000 -i "${clip}"`;
+  await expectEventually(clipboard, expected, "clipboard");
+  await command("keypress", "ctrl+e");
+  await timestamps(null, null);
+  assert.equal(clipboard(), expected);
+});
+
+test("mpv honors a remapped key and clipboard selection outside PureMode", async (t) => {
+  const { command, clipboard, clip } = await startPlayer(t, [
+    "PureMPV-pure_mode=no",
+    "PureMPV-key_file_path=F8",
+    "PureMPV-selection=clipboard",
+  ]);
+  await command("keypress", "F8");
+  await expectEventually(
+    clipboard,
+    "-selection\nclipboard\n" + clip,
+    "raw path"
+  );
+});
+
+async function expectEventually(
+  read: () => unknown,
+  expected: unknown,
+  label: string
+) {
+  const deadline = Date.now() + 5000;
+  let actual;
+  do {
+    actual = await read();
+    if (isDeepStrictEqual(actual, expected)) return;
+    await delay(20);
+  } while (Date.now() < deadline);
+  assert.deepEqual(actual, expected, `Timed out waiting for ${label}`);
+}
+
+async function startPlayer(t: { after: typeof after }, options: string[] = []) {
+  const dir = mkdtempSync(join(tmpdir(), "purempv-"));
+  const clip = join(dir, "Test clip.mkv");
+  const script = join(dir, "PureMPV.js");
+  const output = join(dir, "clipboard");
+  const env = { HOME: dir, TMPDIR: dir, PATH: ".", LC_ALL: "C" };
+  let stop = () => Promise.resolve();
+  t.after(async () => {
+    try {
+      await stop();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Resolve tools before restricting mpv's PATH to the disposable clipboard.
+  const mpv = process.env.PATH?.split(":")
+    .map((bin) => resolve(bin, "mpv"))
+    .find(existsSync);
+  assert(mpv, "Install mpv with JavaScript support and put it on PATH");
+  execFileSync(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=size=160x90:rate=5:duration=30",
+      "-c:v",
+      "ffv1",
+      clip,
+    ],
+    {
+      cwd: dir,
+      env: { ...env, PATH: process.env.PATH },
+      timeout: 15000,
+      killSignal: "SIGKILL",
+    }
+  );
+  copyFileSync("dist/main.js", script);
+  writeFileSync(
+    join(dir, "xclip"),
+    `#!/bin/sh
+[ "$1" = "-version" ] && exit 0
+{ printf '%s\\n' "$@"; /bin/cat; } >> "$HOME/clipboard"
+`,
+    { mode: 0o700 }
+  );
+
+  // fd 3 is a private, full-duplex IPC connection. Closing it tells mpv to quit.
+  const child = spawn(
+    mpv,
+    [
+      "--no-config",
+      "--load-scripts=no",
+      "--no-osc",
+      "--no-input-terminal",
+      "--no-input-media-keys",
+      "--vo=null",
+      "--ao=null",
+      "--pause",
+      "--msg-level=all=warn",
+      "--input-ipc-client=fd://3",
+      "--script=" + script,
+      ...(options.length ? ["--script-opts=" + options.join(",")] : []),
+      clip,
+    ],
+    {
+      cwd: dir,
+      env,
+      stdio: ["ignore", "inherit", "inherit", "pipe"],
+      timeout: 20000,
+      killSignal: "SIGKILL",
+    }
+  );
+  await once(child, "spawn");
+  const ipc = child.stdio[3] as Duplex;
+  const closed = once(child, "close");
+  stop = async () => {
+    ipc.end();
+    const [code, signal] = await closed;
+    assert.equal(code, 0, `mpv exited with ${signal ?? code}`);
+  };
+
+  const command = connect(ipc);
+  function property(name: string, value: unknown) {
+    return expectEventually(() => command("get_property", name), value, name);
+  }
+  async function timestamps(start: string | null, end: string | null) {
+    await property("user-data/PureMPV", {
+      cropbox: emptyCrop,
+      timestamps: { start, end },
+    });
+  }
+
+  await property("time-pos", 0);
+  await timestamps(null, null);
+  return {
+    command,
+    property,
+    timestamps,
+    clip,
+    clipboard: () =>
+      existsSync(output) ? readFileSync(output, "utf8") : undefined,
+  };
+}
+
+function connect(ipc: Duplex) {
+  const responses = createInterface({ input: ipc })[Symbol.asyncIterator]();
+  let request = 0;
+  return async function command(...args: (string | number)[]) {
+    const id = ++request;
+    ipc.write(JSON.stringify({ command: args, request_id: id }) + "\n");
+    for (;;) {
+      const line = await responses.next();
+      assert(
+        !line.done,
+        "mpv stopped or timed out waiting for " + args.join(" ")
+      );
+      const reply = JSON.parse(line.value);
+      if (reply.request_id !== id) continue; // Ignore asynchronous mpv events.
+      if (reply.error === "property unavailable") return undefined;
+      assert.equal(reply.error, "success", args.join(" ") + ": " + reply.error);
+      return reply.data;
+    }
+  };
+}

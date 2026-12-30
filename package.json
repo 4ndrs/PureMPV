@@ -5,9 +5,11 @@
   "description": "Script to get the timestamps, cropping coordinates, and file path of the playing video, all within mpv",
   "main": "main.js",
   "scripts": {
-    "lint": "eslint src tests --ext .ts",
+    "lint": "eslint src tests --ext .ts,.mts",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build -- --file dist/main.js && jest --runInBand",
+    "build:test": "npm run build -- --file dist/main.js",
+    "test": "npm run build:test && jest --runInBand",
+    "test:integration": "npm run build:test && node --test tests/integration.mts",
     "check": "npm run lint && npm run typecheck && npm test",
     "build": "rollup --config rollup.config.ts --configPlugin typescript",
     "dev": "npm run build -- --watch"
