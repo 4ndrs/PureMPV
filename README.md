@@ -58,7 +58,7 @@ With the PureMode deactivated, the script will copy the resulting value of the k
 
 Cropping coordinates, and set start & end times, can be cancelled by pressing their own key combination a third time.
 
-A preview of the currently set settings can be generated pressing <kbd>ctrl</kbd>+<kbd>shift</kbd>+<kbd>w</kbd> in PureMode.
+In PureMode, press <kbd>ctrl</kbd>+<kbd>shift</kbd>+<kbd>w</kbd> to preview the selected segment and crop in a looping mpv window. Preview passes filenames and stream URLs directly as FFmpeg arguments, including spaces, quotes and dollar signs. The command copied with <kbd>ctrl</kbd>+<kbd>w</kbd> keeps its existing formatting. Check shell quoting before running a copied command.
 
 Output seeking can be enabled inserting ```input_seeking=no``` in the configuration file.
 

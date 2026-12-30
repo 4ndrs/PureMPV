@@ -7,10 +7,11 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Duplex } from "node:stream";
 import { test, type after } from "node:test";
@@ -55,6 +56,41 @@ test("mpv honors a remapped key and clipboard selection outside PureMode", async
   );
 });
 
+test("preview passes the literal filename to FFmpeg and pipes it to looping mpv", async (t) => {
+  const { command, clip } = await startPlayer(
+    t,
+    [],
+    "Test 'clip' \"A\" $HOME `` \\\\.mkv"
+  );
+  const dir = dirname(clip);
+  const output = join(dir, "preview");
+  // Exercise the real Bash pipeline with two private argument recorders.
+  symlinkSync("/bin/bash", join(dir, "bash"));
+  writeFileSync(join(dir, "ffmpeg"), "#!/bin/sh\nprintf '%s\\0' \"$@\"\n", {
+    mode: 0o700,
+  });
+  writeFileSync(
+    join(dir, "mpv"),
+    `#!/bin/sh
+{ printf '%s\\0' "$@"; /bin/cat; } > "$HOME/preview"
+`,
+    { mode: 0o700 }
+  );
+
+  await command("keypress", "ctrl+shift+w");
+  const expected = [
+    "-", "--loop",
+    "-hide_banner", "-i", clip, "-map", "0:a?", "-map", "0:v?",
+    "-map_metadata", "-1", "-map_chapters", "-1", "-f", "matroska",
+    "-c:v", "libx264", "-preset", "ultrafast", "-",
+  ];
+  await expectEventually(
+    () => (existsSync(output) ? readFileSync(output, "utf8") : undefined),
+    expected.join("\0") + "\0",
+    "preview arguments"
+  );
+});
+
 async function expectEventually(
   read: () => unknown,
   expected: unknown,
@@ -70,9 +106,13 @@ async function expectEventually(
   assert.deepEqual(actual, expected, `Timed out waiting for ${label}`);
 }
 
-async function startPlayer(t: { after: typeof after }, options: string[] = []) {
+async function startPlayer(
+  t: { after: typeof after },
+  options: string[] = [],
+  filename = "Test clip.mkv"
+) {
   const dir = mkdtempSync(join(tmpdir(), "purempv-"));
-  const clip = join(dir, "Test clip.mkv");
+  const clip = join(dir, filename);
   const script = join(dir, "PureMPV.js");
   const output = join(dir, "clipboard");
   const env = { HOME: dir, TMPDIR: dir, PATH: ".", LC_ALL: "C" };

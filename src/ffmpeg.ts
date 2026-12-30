@@ -7,87 +7,78 @@ import PureMPV from "./purempv";
 const preview = () => {
   printMessage("Processing preview");
 
-  const muteAudio = mp.get_property("mute") === "yes" ? "-an" : "";
-  const inputs = serializeInputs();
-  const cropLavfi = serializeCropBox();
+  const inputs = getInputs(getPath());
+  const timestamps = timestampArgs();
+  const crop = cropArgs();
+  const args = ["-hide_banner"];
 
-  const params =
-    `${muteAudio} -map_metadata -1 -map_chapters -1 -f matroska ` +
+  inputs.forEach((input) => {
+    if (PureMPV.options.input_seeking) args.push(...timestamps);
+    args.push("-i", input);
+    if (!PureMPV.options.input_seeking) args.push(...timestamps);
+  });
+
+  inputs.forEach((_, index) => {
+    args.push("-map", `${index}:a?`);
+    if (!crop.length) args.push("-map", `${index}:v?`);
+  });
+  args.push(...crop);
+  if (mp.get_property("mute") === "yes") args.push("-an");
+
+  // Bash connects the pipe. Its first argument is $0, then "$@" forwards
+  // each FFmpeg argument literally, including paths and stream URLs.
+  const pipeline =
+    'ffmpeg "$@" -map_metadata -1 -map_chapters -1 -f matroska ' +
     "-c:v libx264 -preset ultrafast - | mpv - --loop";
-
-  const mappings = inputs.map(
-    (_input, index) =>
-      `-map ${index}:a?` + (cropLavfi ? "" : ` -map ${index}:v?`),
-  );
-
-  const command = `ffmpeg -hide_banner ${inputs.join(" ")} ${mappings.join(
-    " ",
-  )} ${cropLavfi} ${params}`;
-
-  mp.commandv("run", "bash", "-c", `(${command})`);
+  mp.commandv("run", "bash", "-c", pipeline, "PureMPV", ...args);
 };
 
 const generateCommand = () => {
   const program = PureMPV.options.executable;
   const params = PureMPV.options.ffmpeg_params;
   const inputs = serializeInputs();
-  const cropLavfi = serializeCropBox();
+  const cropLavfi = cropArgs().join(" ");
 
   return `${program} ${inputs.join(" ")} ${cropLavfi} ${params}`.trim();
 };
 
-const serializeTimestamps = ({ start, end }: typeof PureMPV.timestamps) =>
-  `${start ? "-ss " + start : ""}${
-    end ? (start ? " " : "") + "-to " + end : ""
-  }`;
+const timestampArgs = () => {
+  const { start, end } = PureMPV.timestamps;
+  const args: string[] = [];
+  if (start) args.push("-ss", start);
+  if (end) args.push("-to", end);
+  return args;
+};
 
-const serializeInputs = (options = { subProcessMode: false }) => {
-  // Note: in subprocess mode this function returns an array of inputs adapted
-  // for running as subprocess's args, if it is off, each item will be pushed as
-  // a single string with quoted input paths. The following is an example of a single item
-  // with inputSeeking=true and subProcessMode=false:
-  // '-ss start time -to stop time -i "input/file/path"'
-  const inputSeeking = PureMPV.options.input_seeking;
-  const timestamps = serializeTimestamps(PureMPV.timestamps);
-  const path = getPath();
+const isStream = (path: string) => /^https?:\/\//.test(path);
 
-  const isStream = path.search("^http[s]?://") !== -1;
-
-  if (!timestamps && !isStream) {
-    return options.subProcessMode ? ["-i", `${path}`] : [`-i "${path}"`];
-  }
-
-  if (!isStream) {
-    return options.subProcessMode
-      ? [...timestamps.split(" "), "-i", `${path}`]
-      : inputSeeking
-      ? [`${timestamps} -i "${path}"`]
-      : [`-i "${path}" ${timestamps}`];
-  }
+const getInputs = (path: string) => {
+  if (!isStream(path)) return [path];
 
   const urls = getStreamUrls(path);
-  const inputs: string[] = [];
-
   if (!urls) {
     throw new Error(
       "FIX ME: Unable to parse the stream urls. Source is unknown",
     );
   }
-
-  urls.forEach((url) => {
-    if (options.subProcessMode) {
-      inputs.push(...timestamps.split(" "), "-i", `${url}`);
-    } else if (inputSeeking) {
-      inputs.push(`${timestamps} -i "${url}"`);
-    } else {
-      inputs.push(`-i "${url}" ${timestamps}`);
-    }
-  });
-
-  return inputs;
+  return urls;
 };
 
-const serializeCropBox = () =>
-  boxIsSet(PureMPV.cropBox) ? `-lavfi crop=${PureMPV.cropBox.toString()}` : "";
+const serializeInputs = () => {
+  const path = getPath();
+  const timestamps = timestampArgs().join(" ");
+  if (!timestamps && !isStream(path)) return [`-i "${path}"`];
+
+  return getInputs(path).map((input) =>
+    PureMPV.options.input_seeking
+      ? `${timestamps} -i "${input}"`
+      : `-i "${input}" ${timestamps}`
+  );
+};
+
+const cropArgs = () =>
+  boxIsSet(PureMPV.cropBox)
+    ? ["-lavfi", `crop=${PureMPV.cropBox.toString()}`]
+    : [];
 
 export { preview, generateCommand };
