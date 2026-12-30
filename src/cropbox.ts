@@ -151,38 +151,17 @@ const drawBox = () => {
 };
 
 const calculateBox = (mouse: Mouse) => {
-  if (
-    typeof cropBox.constX !== "number" ||
-    typeof cropBox.constY !== "number" ||
-    typeof cropBox.x !== "number" ||
-    typeof cropBox.y !== "number"
-  ) {
+  const { constX, constY } = cropBox;
+  if (typeof constX !== "number" || typeof constY !== "number") {
     throw new Error(
       `the cropbox was not initialized: ${JSON.stringify(cropBox)}`
     );
   }
 
-  if (mouse.x < cropBox.constX) {
-    cropBox.x = mouse.x;
-    mouse.x = cropBox.constX;
-    cropBox.x = Math.min(mouse.x, cropBox.x);
-    cropBox.w = mouse.x - cropBox.x;
-  } else {
-    mouse.x = Math.max(mouse.x, cropBox.x);
-    cropBox.x = Math.min(mouse.x, cropBox.x);
-    cropBox.w = mouse.x - cropBox.x;
-  }
-
-  if (mouse.y < cropBox.constY) {
-    cropBox.y = mouse.y;
-    mouse.y = cropBox.constY;
-    cropBox.y = Math.min(mouse.y, cropBox.y);
-    cropBox.h = mouse.y - cropBox.y;
-  } else {
-    mouse.y = Math.max(mouse.y, cropBox.y);
-    cropBox.y = Math.min(mouse.y, cropBox.y);
-    cropBox.h = mouse.y - cropBox.y;
-  }
+  cropBox.x = Math.min(constX, mouse.x);
+  cropBox.w = Math.abs(mouse.x - constX);
+  cropBox.y = Math.min(constY, mouse.y);
+  cropBox.h = Math.abs(mouse.y - constY);
 };
 
 // Overloading

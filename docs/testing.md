@@ -25,8 +25,9 @@ running any clipboard utility or accessing personal media.
   arguments and a simulated startup failure. The host returns status 0 for
   available utilities and -3 for missing ones. It does not check the system PATH.
 - [Crop](../tests/crop.test.ts) uses a 1920×1080 video in a 960×540 window by
-  default. It checks all four drag directions, scaling, black bars, rounding,
-  reset and the cropbox shared with other scripts.
+  default. It checks all four drag directions, crossing the starting point
+  on either or both axes, scaling, black bars, rounding, reset and the shared
+  cropbox.
 
 To run just one suite, use `npm test -- tests/crop.test.ts`.
 
@@ -71,8 +72,9 @@ automation. Coordinate real desktop checks with the maintainer.
 1. Pause at 10 seconds, press Ctrl+E, seek to 25 seconds and press Ctrl+E
    again. Expect start and end messages. Ctrl+W should copy a command with
    `-ss` and `-to` before the quoted input. Ctrl+E again resets both times.
-2. Press `c` at one corner and move to the opposite corner. Check the overlay,
-   then press `c` again to set the crop. Press Ctrl+W and check for
+2. Press `c` near the center, move up and left, then down and right past the
+   starting point. Check that the border follows the pointer while the first
+   corner stays fixed. Press `c` again to set the crop. Press Ctrl+W and check for
    `-lavfi crop=w:h:x:y` in the copied command. Press `c` again to clear it.
 3. Switch PureMode off with Ctrl+P. Ctrl+W should copy the path alone.
    Check the chosen Linux selection or the macOS clipboard.
