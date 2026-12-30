@@ -12,11 +12,26 @@ This runs ESLint, TypeScript, Rollup and Jest. `npm test` rebuilds the script
 in `dist/main.js` and runs the tests. The checked-in `main.js` should stay
 unchanged. Both `npm run build` and `npm run dev` write to the root bundle.
 
-The [PureMode test](../tests/pure-mode.test.ts) loads the generated script
-in Node with a simulated mpv host, a synthetic media path and a successful
-xclip probe. It exercises default keys, observes the data sent to mpv and
-captures clipboard input. It never runs a clipboard program. It cannot
-establish compatibility with mpv's runtime or a desktop session.
+## Characterization tests
+
+Each test loads the development bundle into a fresh [simulated mpv
+host](../tests/mpv.ts) and drives registered keys. The host supplies a synthetic
+path, playback time and pointer events. It captures subprocess requests without
+running any clipboard utility or accessing personal media.
+
+- [PureMode](../tests/pure-mode.test.ts) checks binding names, custom keys,
+  toggling, shared timestamps and exact command text, including whitespace.
+- [Clipboard](../tests/clipboard.test.ts) checks detection order, selection
+  arguments and a simulated startup failure. The host returns status 0 for
+  available utilities and -3 for missing ones. It does not check the system PATH.
+- [Crop](../tests/crop.test.ts) uses a 1920×1080 video in a 960×540 window by
+  default. It checks all four drag directions, scaling, black bars, rounding,
+  reset and the cropbox shared with other scripts.
+
+To run just one suite, use `npm test -- tests/crop.test.ts`. Real mpv option
+parsing, event timing, overlay rendering and desktop integration still need
+separate verification. Preview registration is covered without launching
+FFmpeg or a second player.
 
 ## Manual checks
 
