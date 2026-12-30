@@ -1,0 +1,71 @@
+name: Record manual testing
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' ||
+       github.event.label.name == 'tested' ||
+       github.event.label.name == 'changes-requested')
+    steps:
+      # Use only GitHub metadata. Never check out or execute PR code here.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_TIME: ${{ github.event.pull_request.updated_at }}
+          OWNER: ${{ github.repository_owner }}
+          SENDER: ${{ github.event.sender.login }}
+          LABEL: ${{ github.event.label.name }}
+          ACTION: ${{ github.event.action }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$REPO/issues/$NUMBER"
+          pr=$(gh api "repos/$REPO/pulls/$NUMBER")
+          [[ $(jq -r .head.sha <<< "$pr") == "$HEAD_SHA" ]] || exit 0
+          labels=$(jq -r '.labels[].name' <<< "$pr")
+          has_label() { grep -Fxq "$1" <<< "$labels"; }
+          remove_label() {
+            if has_label "$1"; then
+              gh api -X DELETE "$endpoint/labels/$1" --silent
+            fi
+          }
+
+          # Ignore superseded events, including reruns on the same commit.
+          if [[ "$ACTION" != labeled ]]; then
+            has_label tested || exit 0
+          else
+            has_label "$LABEL" || exit 0
+          fi
+          latest=$(gh api --paginate "$endpoint/events?per_page=100" --jq '
+            .[] | select(.event == "labeled" and
+              (.label.name == "tested" or .label.name == "changes-requested")) |
+            [.created_at, .label.name, .actor.login, .id] | @tsv' | tail -n 1)
+          [[ -n "$latest" ]] || exit 0
+          read -r timestamp verdict actor event_id <<< "$latest"
+          [[ "$timestamp" > "$EVENT_TIME" ]] && exit 0
+
+          if [[ "$ACTION" != labeled ]]; then
+            remove_label tested
+          elif [[ "$verdict" == "$LABEL" && "$actor" == "$SENDER" ]]; then
+            if [[ "$SENDER" != "$OWNER" ]]; then
+              remove_label "$LABEL"
+            elif [[ "$LABEL" == tested ]]; then
+              gh api "$endpoint/comments" --silent -f body="Owner tested commit $HEAD_SHA. Label event $event_id. Workflow run $GITHUB_RUN_ID."
+              remove_label needs-testing
+              remove_label changes-requested
+            else
+              remove_label tested
+            fi
+          fi
