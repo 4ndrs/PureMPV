@@ -71,7 +71,9 @@ You can use a separate direct Googlevideo audio or video track on its own, or us
 Output seeking can be enabled inserting ```input_seeking=no``` in the configuration file.
 
 ## Cropping
-Move the pointer to one corner and press <kbd>c</kbd>. That corner stays fixed even if you move back across it. Move to the opposite corner and press <kbd>c</kbd> again. PureMode saves the crop for the FFmpeg command. With PureMode off, PureMPV copies the coordinates immediately.
+Move the pointer to one corner and press <kbd>c</kbd>. That corner stays fixed even if you move back across it. Move to the opposite corner and press <kbd>c</kbd> again. PureMode saves the crop for the FFmpeg command. Press <kbd>c</kbd> once more to clear it. With PureMode off, PureMPV copies the coordinates immediately.
+
+In the [source build](#building), PureMode uses the full frame for copied commands and previews until you confirm the second corner. If you mark a timestamp while drawing, PureMPV shares the timestamp with other scripts and leaves the crop fields unset.
 
 ![vivycropbox_animation](https://user-images.githubusercontent.com/31898900/185887111-207cfa6b-610f-4952-a07e-58adafe7a3f9.gif)
 
