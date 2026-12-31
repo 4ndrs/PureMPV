@@ -12,6 +12,11 @@ This runs ESLint, TypeScript, Rollup and Jest. `npm test` rebuilds the script
 in `dist/main.js` and runs the tests. The checked-in `main.js` should stay
 unchanged. Both `npm run build` and `npm run dev` write to the root bundle.
 
+Run `npm run lint` to check TypeScript files in `src/` and `tests/`, including
+`tests/integration.mts`. The [ESLint configuration](../eslint.config.mjs) applies
+the recommended JavaScript and TypeScript rules. To inspect the rules for the
+integration suite, run `npx eslint --print-config tests/integration.mts`.
+
 ## Characterization tests
 
 Each test loads the development bundle into a fresh [simulated mpv
