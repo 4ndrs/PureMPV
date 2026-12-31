@@ -68,7 +68,7 @@ For YouTube streams, the [source build](#building) keeps long Googlevideo URLs i
 
 You can use a separate direct Googlevideo audio or video track on its own, or use one of each. For a combined source, select both its audio and video tracks. If PureMPV cannot match the track selection safely (for example, an external audio track, a manifest, or only part of a combined source), it shows a message and leaves the clipboard and preview alone.
 
-Output seeking can be enabled inserting ```input_seeking=no``` in the configuration file.
+Set `input_seeking=no` in the configuration file to enable output seeking. The [source build](#building) places the selected timestamps once after all inputs in both the copied command and the preview, keeping separate audio and video tracks in sync.
 
 ## Cropping
 Move the pointer to one corner and press <kbd>c</kbd>. That corner stays fixed even if you move back across it. Move to the opposite corner and press <kbd>c</kbd> again. PureMode saves the crop for the FFmpeg command. With PureMode off, PureMPV copies the coordinates immediately.

@@ -16,8 +16,8 @@ const preview = () => {
   inputs.forEach((input) => {
     if (PureMPV.options.input_seeking) args.push(...timestamps);
     args.push("-i", input);
-    if (!PureMPV.options.input_seeking) args.push(...timestamps);
   });
+  if (!PureMPV.options.input_seeking) args.push(...timestamps);
 
   inputs.forEach((_, index) => {
     args.push("-map", `${index}:a?`);
@@ -75,11 +75,15 @@ const serializeInputs = () => {
   const timestamps = timestampArgs().join(" ");
   if (!timestamps && !isStream(path)) return [`-i "${path}"`];
 
-  return getInputs(path)?.map((input) =>
-    PureMPV.options.input_seeking
-      ? `${timestamps} -i "${input}"`
-      : `-i "${input}" ${timestamps}`
-  );
+  const inputs = getInputs(path);
+  if (!inputs) return;
+  if (PureMPV.options.input_seeking) {
+    return inputs.map((input) => `${timestamps} -i "${input}"`);
+  }
+
+  // Keep the original space after each unmarked stream input.
+  if (!timestamps) return inputs.map((input) => `-i "${input}" `);
+  return [...inputs.map((input) => `-i "${input}"`), timestamps];
 };
 
 const cropArgs = () =>
