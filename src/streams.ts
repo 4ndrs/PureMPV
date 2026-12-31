@@ -29,11 +29,13 @@ const getSource = (path: string) => {
 
 const getUrls = (streams: string[], filter: string) =>
   streams.reduce<string[]>((accumulator, stream) => {
-    const hasUrl = stream.match(/http[s]?:\/\/.+/);
+    // Matching the entire URL with .+ can exhaust MuJS's regex stack.
+    const start = stream.search(/https?:\/\/./);
     const matchesFilter = stream.search(filter) !== -1;
 
-    if (matchesFilter && hasUrl) {
-      return [...accumulator, hasUrl[0]];
+    if (matchesFilter && start !== -1) {
+      const url = stream.slice(start).split(/[\r\n\u2028\u2029]/, 1)[0];
+      return [...accumulator, url];
     }
 
     return accumulator;

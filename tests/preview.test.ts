@@ -20,6 +20,16 @@ test("copying stream inputs keeps the original command text and spacing", () => 
   );
 });
 
+test("copy skips unrelated streams and keeps only the HTTP URL on its line", () => {
+  const url = "http://video.googlevideo.test/play?id=12";
+  const player = loadPureMPV({}, {
+    path: stream.path,
+    streamOpenFilename: `edl://https://other.test/skip;%${url.length}%${url}\r\nmetadata`,
+  });
+  player.press("ctrl+w");
+  expect(player.copies[0].text).toBe(`ffmpeg  -i "${url}"`);
+});
+
 test("preview seeks each stream separately and maps both inputs in order", () => {
   const player = loadPureMPV({}, stream);
   player.seek(10);

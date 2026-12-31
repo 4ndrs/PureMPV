@@ -55,13 +55,13 @@ not measure the script loaded in the separate JavaScript context.
 After the clean install, put mpv and FFmpeg on PATH and run the following
 command with the same Node.js version. Use an mpv build with JavaScript
 (MuJS), JSON IPC and `user-data` support. FFmpeg needs the lavfi color source,
-FFV1 encoder and Matroska muxer. The preview test also uses `/bin/bash`.
+FFV1 encoder and Matroska muxer. The preview tests also use `/bin/bash`.
 
 ```sh
 npm run test:integration
 ```
 
-This rebuilds `dist/main.js` and runs [six tests](../tests/integration.mts)
+This rebuilds `dist/main.js` and runs [seven tests](../tests/integration.mts)
 in real mpv. CI runs them on Linux and macOS after `npm run check`. The
 fast Jest suite still works without either media tool.
 
@@ -78,6 +78,11 @@ fast Jest suite still works without either media tool.
 6. Ctrl+Shift+W passes a filename containing spaces, quotes, a dollar sign,
    backticks and backslashes through Bash. Private stand-ins for FFmpeg and the
    second mpv record argument boundaries and verify the pipe and loop option.
+7. For a synthetic YouTube stream, Ctrl+W and Ctrl+Shift+W must preserve the
+   full audio and video URLs in order, and Ctrl+E must still update shared
+   timestamps. A prelude in the disposable bundle supplies only `path` and
+   `stream-open-filename` while mpv plays the local clip. The video URL exceeds
+   5 KiB to exercise MuJS regex limits without contacting a media server.
 
 Each test creates a short synthetic clip and a disposable xclip substitute
 in a private temporary directory. mpv uses null outputs, ignores installed
