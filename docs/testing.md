@@ -24,8 +24,8 @@ running any clipboard utility or accessing personal media.
 - [Preview](../tests/preview.test.ts) checks stream inputs and mappings, seeking
   order, mute, crop filters and the separate command copied to the clipboard.
 - [Clipboard](../tests/clipboard.test.ts) checks detection order, selection
-  arguments and a simulated startup failure. The host returns status 0 for
-  available utilities and -3 for missing ones. It does not check the system PATH.
+  arguments, startup failures and unsuccessful exits. The simulated host
+  completes copies immediately. The real mpv tests cover callback timing.
 - [Crop](../tests/crop.test.ts) uses a 1920×1080 video in a 960×540 window by
   default. It checks all four drag directions, crossing the starting point
   on either or both axes, scaling, black bars, rounding, reset and the shared
@@ -44,7 +44,7 @@ FFV1 encoder and Matroska muxer. The preview test also uses `/bin/bash`.
 npm run test:integration
 ```
 
-This rebuilds `dist/main.js` and runs [three tests](../tests/integration.mts)
+This rebuilds `dist/main.js` and runs [six tests](../tests/integration.mts)
 in real mpv. CI runs them on Linux and macOS after `npm run check`. The
 fast Jest suite still works without either media tool.
 
@@ -53,7 +53,12 @@ fast Jest suite still works without either media tool.
    primary selection. A third Ctrl+E must restore the null timestamps.
 2. With script options overriding PureMode, the copy key and the selection,
    F8 must send just the path to the clipboard selection.
-3. Ctrl+Shift+W passes a filename containing spaces, quotes, a dollar sign,
+3. A helper reads the exact command and exits with status 7. PureMPV must
+   report the failure without printing a success message.
+4. Removing the helper after detection must produce an installation error.
+5. While a helper waits, Ctrl+E must still update shared data. After it exits
+   successfully, PureMPV must confirm the copy even while its child stays alive.
+6. Ctrl+Shift+W passes a filename containing spaces, quotes, a dollar sign,
    backticks and backslashes through Bash. Private stand-ins for FFmpeg and the
    second mpv record argument boundaries and verify the pipe and loop option.
 
@@ -63,6 +68,11 @@ scripts and configuration, and receives keypresses over a private inherited
 file descriptor. Its PATH contains only the test helpers. The tests fail if
 a required tool is missing, a process times out or an expected result never
 arrives. The player exits when the IPC connection closes.
+
+A detached helper can return status zero to mpv before it finishes. PureMPV
+waits asynchronously for the foreground utility and redirects its output so
+background clipboard owners cannot hold mpv's pipes open. Later failures in
+those background processes are invisible to mpv.
 
 Preview playback, graphical crop interaction and real desktop clipboard
 integration still need manual verification.

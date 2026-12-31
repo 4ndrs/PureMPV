@@ -67,3 +67,14 @@ test("a missing configured utility reports a copy error", () => {
     expect.stringContaining("Error occurred during the execution of wl-copy"),
   ]);
 });
+
+test.each([1, 7, -1, -2])(
+  "pbcopy status %i shows a failure without a success message",
+  (copyStatus) => {
+    const player = loadPureMPV({ copy_utility: "pbcopy" }, { copyStatus });
+    player.press("ctrl+w");
+    expect(player.messages).toEqual([
+      expect.stringContaining("Copy failed: pbcopy"),
+    ]);
+  }
+);
