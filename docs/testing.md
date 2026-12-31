@@ -12,6 +12,10 @@ This runs ESLint, TypeScript, Rollup and Jest. `npm test` rebuilds the script
 in `dist/main.js` and runs the tests. The checked-in `main.js` should stay
 unchanged. Both `npm run build` and `npm run dev` write to the root bundle.
 
+PureMPV disables Watchman in its Jest configuration. This keeps test discovery
+from registering a watch on a parent directory when a source archive has no
+Git metadata.
+
 Run `npm run lint` to check TypeScript files in `src/` and `tests/`, including
 `tests/integration.mts`. The [ESLint configuration](../eslint.config.mjs) applies
 the recommended JavaScript and TypeScript rules. To inspect the rules for the
