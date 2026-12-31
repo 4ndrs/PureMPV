@@ -1,3 +1,5 @@
+import { edlUrls } from "./catalog";
+
 /**
  * Returns a list of media stream urls if the source is known
  */
@@ -9,12 +11,12 @@ const getStreamUrls = (path: string) => {
     throw new Error("Unable to retrieve the open stream");
   }
 
-  const streams = openStream.split(";");
-
   switch (source) {
     case "youtube": {
-      const urls = getUrls(streams, "googlevideo");
-      return urls;
+      if (openStream.indexOf("edl://") === 0) {
+        return edlUrls(openStream);
+      }
+      return getUrls(openStream.split(";"), "googlevideo");
     }
   }
 };

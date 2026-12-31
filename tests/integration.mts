@@ -165,6 +165,28 @@ test("long YouTube streams survive copy and preview in MuJS", async (t) => {
   await timestamps("00:00:00.000", null);
 });
 
+test("MuJS reads byte-counted YouTube tracks across hidden editions", async (t) => {
+  const title = "音🎧;!new_stream";
+  const video = "https://video.googlevideo.test/videoplayback?part=a;b,c";
+  const stream = [
+    "edl://!new_stream;!delay_open,media_type=video,codec=h264",
+    "!track_meta,program_id=0;%27%https://inactive.test/video",
+    "!new_stream;!delay_open,media_type=video,codec=h264",
+    `!track_meta,title=%${Buffer.byteLength(title)}%${title},program_id=1`,
+    `%${video.length}%${video},length=4`,
+  ].join(";");
+  const { command, clipboard, clip, timestamps } = await startPlayer(t, [], undefined, stream, [
+    { type: "video", id: 2, selected: true },
+  ]);
+  const expectPreview = recordPreview(clip);
+  await command("keypress", "ctrl+w");
+  await expectEventually(clipboard, `-selection\nprimary\nffmpeg  -i "${video}"`, "selected input");
+  await command("keypress", "ctrl+shift+w");
+  await expectPreview(["-i", video, "-map", "0:a?", "-map", "0:v?"]);
+  await command("keypress", "ctrl+e");
+  await timestamps("00:00:00.000", null);
+});
+
 function recordPreview(clip: string) {
   const dir = dirname(clip);
   const output = join(dir, "preview");
@@ -215,7 +237,8 @@ async function startPlayer(
   t: { after: typeof after },
   options: string[] = [],
   filename = "Test clip.mkv",
-  stream?: string
+  stream?: string,
+  tracks?: { type: string; id: number; selected: boolean }[]
 ) {
   const dir = mkdtempSync(join(tmpdir(), "purempv-"));
   const clip = join(dir, filename);
@@ -257,15 +280,19 @@ async function startPlayer(
       killSignal: "SIGKILL",
     }
   );
-  // Play the local clip and expose only the two stream properties to PureMPV.
+  // Play the local clip and supply synthetic stream properties to PureMPV.
   const prelude = stream ? `"use strict";
-  (function (get) {
+  (function (get, native) {
+    mp.get_property_native = function (key) {
+      if (key === "track-list" && ${!!tracks}) return ${JSON.stringify(tracks)};
+      return native.apply(mp, arguments);
+    };
     mp.get_property = function (key) {
       if (key === "path") return "https://www.youtube.test/watch?v=example";
       if (key === "stream-open-filename") return ${JSON.stringify(stream)};
       return get.apply(mp, arguments);
     };
-  })(mp.get_property);\n` : "";
+  })(mp.get_property, mp.get_property_native);\n` : "";
   writeFileSync(script, prelude + readFileSync("dist/main.js", "utf8"));
   writeFileSync(
     join(dir, "xclip"),

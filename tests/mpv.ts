@@ -107,6 +107,9 @@ export function loadPureMPV(
     get shared() {
       return shared;
     },
+    setTracks(tracks: { type: string; id: number; selected: boolean; external?: boolean }[]) {
+      properties["track-list"] = tracks;
+    },
     seek(time: number) {
       properties["time-pos"] = time;
     },

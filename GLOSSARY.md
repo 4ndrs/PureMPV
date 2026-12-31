@@ -8,6 +8,8 @@
   follow FFmpeg's width, height, x, y order.
 - **Selection** is the clipboard destination. Linux supports primary and
   clipboard. macOS uses the clipboard.
+- **Track selection** is the set of audio and video tracks currently enabled
+  in mpv. PureMPV reads it when copying or previewing a YouTube catalog.
 - **Input seeking** places timestamps before the input. Output seeking places
   them after it.
 - **Preview** plays the chosen segment and crop without saving an output file.
