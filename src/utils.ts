@@ -125,7 +125,7 @@ const getCopyUtility = () => {
 };
 
 /**
- * Returns the current timestamp in the format HH:MM:SS
+ * Returns elapsed playback time in HH:MM:SS.mmm, allowing hours above 99.
  */
 const getTimePosition = () => {
   const timePos = mp.get_property_native("time-pos");
@@ -134,7 +134,11 @@ const getTimePosition = () => {
     throw new Error("Unable to retrieve the time position");
   }
 
-  return new Date(timePos * 1000).toISOString().substring(11, 23);
+  const clock = new Date(timePos * 1000).toISOString().substring(11, 23);
+  const hours = Math.floor(timePos / 3600);
+
+  // The ISO clock wraps at midnight. Keep its minutes, seconds and milliseconds.
+  return hours < 24 ? clock : hours + clock.slice(2);
 };
 
 const getPath = () => {

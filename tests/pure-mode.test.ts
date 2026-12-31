@@ -132,3 +132,37 @@ test("configured keys enable PureMode and copy an output-seeking command", () =>
     'custom-ffmpeg -i "/media/Test clip.mkv" -ss 00:00:00.000 -to 00:00:07.000  -an "output file.mkv"'
   );
 });
+
+test("a segment crossing 24 hours keeps elapsed time in shared data and FFmpeg", () => {
+  const player = loadPureMPV();
+  player.seek(86399.999);
+  player.press("ctrl+e");
+  player.seek(86400);
+  player.press("ctrl+e");
+  expect(player.shared).toStrictEqual({
+    cropbox: emptyCrop,
+    timestamps: { start: "23:59:59.999", end: "24:00:00.000" },
+  });
+
+  player.press("ctrl+w");
+  expect(player.copies[0].text).toBe(
+    'ffmpeg -ss 23:59:59.999 -to 24:00:00.000 -i "/media/Test clip.mkv"'
+  );
+  player.press("ctrl+e");
+  expect(player.shared).toStrictEqual({
+    cropbox: emptyCrop,
+    timestamps: { start: null, end: null },
+  });
+});
+
+test.each([
+  [0.0079, "00:00:00.007"],
+  [90061.125, "25:01:01.125"],
+  [172800, "48:00:00.000"],
+  [360000.007, "100:00:00.007"],
+] as const)("Ctrl+E outside PureMode copies %s seconds as %s", (time, text) => {
+  const player = loadPureMPV({ pure_mode: false });
+  player.seek(time);
+  player.press("ctrl+e");
+  expect(player.copies[0].text).toBe(text);
+});
