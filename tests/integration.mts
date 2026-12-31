@@ -55,10 +55,61 @@ test("mpv honors a remapped key and clipboard selection outside PureMode", async
   );
 });
 
+for (const { helpers, prefix } of [
+  { helpers: ["xclip", "wl-copy", "pbcopy"], prefix: "-selection\nprimary\n" },
+  { helpers: ["wl-copy", "pbcopy"], prefix: "--primary\n" },
+  { helpers: ["pbcopy"], prefix: "" },
+]) {
+  test(`mpv detects ${helpers[0]} without startup errors`, async (t) => {
+    const { command, clipboard, clip, messages, hasMessage } =
+      await startPlayer(t, [], { helpers });
+    await command("keypress", "ctrl+w");
+    await expectEventually(clipboard, `${prefix}ffmpeg -i "${clip}"`, "helper input");
+    const selection = helpers[0] === "pbcopy" ? "clipboard" : "primary";
+    await expectEventually(
+      () => hasMessage(`Copied to ${selection}:`),
+      true,
+      "copy confirmation"
+    );
+    assert.deepEqual(messages.filter((line) => line.includes("Subprocess failed")), []);
+  });
+}
+
+test("mpv skips a non-executable xclip and copies with wl-copy", async (t) => {
+  const { command, clipboard, clip } = await startPlayer(t, [], {
+    helpers: ["wl-copy"],
+    nonExecutable: "xclip",
+  });
+  await command("keypress", "ctrl+w");
+  await expectEventually(clipboard, `--primary\nffmpeg -i "${clip}"`, "wl-copy input");
+});
+
+test("mpv prefers a later executable xclip over wl-copy", async (t) => {
+  const { command, clipboard, clip } = await startPlayer(t, [], {
+    helpers: ["xclip", "wl-copy"],
+    nonExecutable: "xclip",
+  });
+  await command("keypress", "ctrl+w");
+  await expectEventually(
+    clipboard,
+    `-selection\nprimary\nffmpeg -i "${clip}"`,
+    "xclip input"
+  );
+});
+
+test("mpv reports one actionable error when no clipboard helper is available", async (t) => {
+  const { messages, stop } = await startPlayer(t, [], { helpers: [] });
+  await stop();
+  assert(!messages.some((line) => line.includes("Subprocess failed")));
+  assert.deepEqual(messages.filter((line) => line.includes("[PureMPV]")), [
+    "[PureMPV] No clipboard utility found. Install xclip or wl-clipboard, or make pbcopy available on PATH.",
+  ]);
+});
+
 test("a clipboard helper can read the command and still fail", async (t) => {
   const { command, clip, clipboard, hasMessage } = await startPlayer(t);
   writeFileSync(join(dirname(clip), "xclip"), `#!/bin/sh
-/bin/cat > "$HOME/clipboard"
+/bin/cat > "$HOME/xclip.input"
 exit 7
 `);
 
@@ -130,7 +181,7 @@ test("preview passes the literal filename to FFmpeg and pipes it to looping mpv"
   const { command, clip } = await startPlayer(
     t,
     [],
-    "Test 'clip' \"A\" $HOME `` \\\\.mkv"
+    { filename: "Test 'clip' \"A\" $HOME `` \\\\.mkv" }
   );
   const expectPreview = recordPreview(clip);
   await command("keypress", "ctrl+shift+w");
@@ -147,7 +198,7 @@ test("long YouTube streams survive copy and preview in MuJS", async (t) => {
     "!global_tags,title=%25%Synthetic video and audio",
   ].join(";");
   const { command, clipboard, clip, timestamps } =
-    await startPlayer(t, [], undefined, stream);
+    await startPlayer(t, [], { stream });
   const expectPreview = recordPreview(clip);
 
   await command("keypress", "ctrl+w");
@@ -175,9 +226,10 @@ test("MuJS reads byte-counted YouTube tracks across hidden editions", async (t) 
     `!track_meta,title=%${Buffer.byteLength(title)}%${title},program_id=1`,
     `%${video.length}%${video},length=4`,
   ].join(";");
-  const { command, clipboard, clip, timestamps } = await startPlayer(t, [], undefined, stream, [
-    { type: "video", id: 2, selected: true },
-  ]);
+  const { command, clipboard, clip, timestamps } = await startPlayer(t, [], {
+    stream,
+    tracks: [{ type: "video", id: 2, selected: true }],
+  });
   const expectPreview = recordPreview(clip);
   await command("keypress", "ctrl+w");
   await expectEventually(clipboard, `-selection\nprimary\nffmpeg  -i "${video}"`, "selected input");
@@ -236,14 +288,18 @@ async function expectEventually(
 async function startPlayer(
   t: { after: typeof after },
   options: string[] = [],
-  filename = "Test clip.mkv",
-  stream?: string,
-  tracks?: { type: string; id: number; selected: boolean }[]
+  { filename = "Test clip.mkv", stream, tracks, helpers = ["xclip"], nonExecutable }: {
+    filename?: string;
+    stream?: string;
+    tracks?: { type: string; id: number; selected: boolean }[];
+    helpers?: string[];
+    nonExecutable?: string;
+  } = {}
 ) {
-  const dir = mkdtempSync(join(tmpdir(), "purempv-"));
+  const dir = mkdtempSync(join(tmpdir(), "purempv test-"));
   const clip = join(dir, filename);
   const script = join(dir, "PureMPV.js");
-  const output = join(dir, "clipboard");
+  const output = join(dir, helpers[0] + ".input");
   const env = { HOME: dir, TMPDIR: dir, PATH: ".", LC_ALL: "C" };
   let stop = () => Promise.resolve();
   t.after(async () => {
@@ -294,14 +350,21 @@ async function startPlayer(
     };
   })(mp.get_property, mp.get_property_native);\n` : "";
   writeFileSync(script, prelude + readFileSync("dist/main.js", "utf8"));
-  writeFileSync(
-    join(dir, "xclip"),
-    `#!/bin/sh
-[ "$1" = "-version" ] && exit 0
-{ printf '%s\\n' "$@"; /bin/cat; } >> "$HOME/clipboard"
+  if (nonExecutable) {
+    const first = mkdtempSync(join(dir, "first-"));
+    env.PATH = first + ":" + dir;
+    writeFileSync(join(first, nonExecutable), "", { mode: 0o600 });
+  }
+  for (const helper of helpers) {
+    writeFileSync(
+      join(dir, helper),
+      `#!/bin/sh
+case "$1" in -version|--version) exit 0;; esac
+{ for arg do printf '%s\\n' "$arg"; done; /bin/cat; } >> "$HOME/${helper}.input"
 `,
-    { mode: 0o700 }
-  );
+      { mode: 0o700 }
+    );
+  }
 
   // fd 3 is a private, full-duplex IPC connection. Closing it tells mpv to quit.
   const child = spawn(
@@ -338,7 +401,7 @@ async function startPlayer(
   const ipc = child.stdio[3] as Duplex;
   const closed = once(child, "close");
   stop = async () => {
-    ipc.end();
+    if (!ipc.writableEnded) ipc.end();
     const [code, signal] = await closed;
     assert.equal(code, 0, `mpv exited with ${signal ?? code}`);
   };
@@ -361,6 +424,8 @@ async function startPlayer(
     property,
     timestamps,
     clip,
+    messages,
+    stop,
     hasMessage: (text: string) => messages.some((line) => line.includes(text)),
     clipboard: () =>
       existsSync(output) ? readFileSync(output, "utf8") : undefined,

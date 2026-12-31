@@ -63,7 +63,7 @@ FFV1 encoder and Matroska muxer. The preview tests also use `/bin/bash`.
 npm run test:integration
 ```
 
-This rebuilds `dist/main.js` and runs [eight tests](../tests/integration.mts)
+This rebuilds `dist/main.js` and runs [fourteen tests](../tests/integration.mts)
 in real mpv. CI runs them on Linux and macOS after `npm run check`. The
 fast Jest suite still works without either media tool.
 
@@ -88,15 +88,25 @@ fast Jest suite still works without either media tool.
 8. With a synthetic track list and a YouTube catalog, MuJS must skip a hidden
    video track, read UTF-8 byte lengths and preserve delimiters in the selected
    URL through copy and preview. Ctrl+E must still work afterward.
+9. With all three helpers on PATH, Ctrl+W must use xclip.
+10. With wl-copy and pbcopy, Ctrl+W must use wl-copy.
+11. With only pbcopy, Ctrl+W must use the clipboard. All three detection
+    cases check for quiet startup, exact arguments, input and confirmation.
+12. A non-executable xclip must not mask wl-copy on a PATH containing spaces.
+13. If a later PATH directory contains an executable xclip, it must still
+    take priority over wl-copy despite an earlier non-executable xclip.
+14. With no helper on PATH, startup must report one error explaining how
+    to make a utility available.
 
 The catalog tests count IDs separately for audio and video across all
 `!delay_open` declarations, including hidden editions. To check a different
 mpv version, compare selected track IDs with the full stock hook EDL after
 changing audio tracks and video editions. Keep live URLs out of logs.
 
-Each test creates a short synthetic clip and a disposable xclip substitute
-in a private temporary directory. mpv uses null outputs, ignores installed
-scripts and configuration, and receives keypresses over a private inherited
+Each test creates a short synthetic clip in a private temporary directory
+and installs only the disposable clipboard helpers needed for that case.
+mpv uses null outputs, ignores installed scripts and configuration, and
+receives keypresses over a private inherited
 file descriptor. Its PATH contains only the test helpers. The tests fail if
 a required tool is missing, a process times out or an expected result never
 arrives. The player exits when the IPC connection closes.

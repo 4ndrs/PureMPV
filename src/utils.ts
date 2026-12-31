@@ -86,41 +86,30 @@ const copyToSelection = (text: string) => {
 };
 
 const getCopyUtility = () => {
-  const { status: xclipStatus } = mp.command_native({
-    name: "subprocess",
-    args: ["xclip", "-version"],
-    detach: true,
-    capture_stderr: true,
-  }) as { status: number };
+  // Dash's command -v can stop at a non-executable file. Search all
+  // directories, keeping a trailing empty PATH entry when splitting.
+  const lookup = `
+    set -f
+    IFS=:
+    dirs=$PATH:
+    for dir in $dirs; do
+      file="\${dir:-.}/$1"
+      [ -f "$file" ] && [ -x "$file" ] && exit 0
+    done
+    exit 1
+  `;
+  for (const utility of ["xclip", "wl-copy", "pbcopy"] as const) {
+    const { status } = mp.command_native({
+      name: "subprocess",
+      args: ["/bin/sh", "-c", lookup, "PureMPV", utility],
+      playback_only: false,
+    }) as { status: number };
 
-  if (xclipStatus !== -3) {
-    return "xclip";
-  }
-
-  const { status: wlCopyStatus } = mp.command_native({
-    name: "subprocess",
-    args: ["wl-copy", "--version"],
-    detach: true,
-    capture_stdout: true,
-  }) as { status: number };
-
-  if (wlCopyStatus !== -3) {
-    return "wl-copy";
-  }
-
-  const { status: pbCopyStatus } = mp.command_native({
-    name: "subprocess",
-    args: ["command", "-v", "pbcopy"],
-    detach: true,
-    capture_stdout: true,
-  }) as { status: number };
-
-  if (pbCopyStatus !== -3) {
-    return "pbcopy";
+    if (status === 0) return utility;
   }
 
   throw new Error(
-    "No xclip/wl-clipboard/pbcopy found installed. Copying will not work."
+    "No clipboard utility found. Install xclip or wl-clipboard, or make pbcopy available on PATH."
   );
 };
 

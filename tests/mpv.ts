@@ -22,8 +22,8 @@ export function loadPureMPV(
   const bindings = new Map<string, Binding>();
   const copies: { args: string[]; text: string }[] = [];
   const runs: string[][] = [];
-  const probes: string[][] = [];
   const messages: string[] = [];
+  let detectionCount = 0;
   let shared: unknown;
   const observers = new Set<Observer>();
   const properties: Record<string, unknown> = {
@@ -77,9 +77,9 @@ export function loadPureMPV(
     },
     command_native({ name, args }: Subprocess) {
       expect(name).toBe("subprocess");
-      probes.push(args);
-      const utility = args[0] === "command" ? args[2] : args[0];
-      return { status: available.includes(utility) ? 0 : -3 };
+      detectionCount++;
+      const utility = args[4];
+      return { status: available.includes(utility) ? 0 : 1 };
     },
     command_native_async(
       { name, args, stdin_data }: Subprocess & { stdin_data: string },
@@ -97,8 +97,10 @@ export function loadPureMPV(
   return {
     copies,
     runs,
-    probes,
     messages,
+    get detectionCount() {
+      return detectionCount;
+    },
     get keys() {
       return Object.fromEntries(
         Array.from(bindings, ([name, binding]) => [name, binding.key])
