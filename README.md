@@ -90,7 +90,8 @@ interface PureMPVData {
 }
 ````
 
-An example of its usage can be seen in [pwebm-helper](https://github.com/4ndrs/pwebm-helper), which uses PureMPV's data to encode video segments.
+For example, [pwebm-helper](https://github.com/4ndrs/pwebm/tree/main/mpv)
+uses PureMPV’s marks and crop to encode video clips.
 
 ## Keybindings summary
 |Keybinding|Name|Action|
