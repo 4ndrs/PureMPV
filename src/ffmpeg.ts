@@ -8,6 +8,7 @@ const preview = () => {
   printMessage("Processing preview");
 
   const inputs = getInputs(getPath());
+  if (!inputs) return;
   const timestamps = timestampArgs();
   const crop = cropArgs();
   const args = ["-hide_banner"];
@@ -37,6 +38,7 @@ const generateCommand = () => {
   const program = PureMPV.options.executable;
   const params = PureMPV.options.ffmpeg_params;
   const inputs = serializeInputs();
+  if (!inputs) return;
   const cropLavfi = cropArgs().join(" ");
 
   return `${program} ${inputs.join(" ")} ${cropLavfi} ${params}`.trim();
@@ -61,6 +63,10 @@ const getInputs = (path: string) => {
       "FIX ME: Unable to parse the stream urls. Source is unknown",
     );
   }
+  if (!urls.length) {
+    printMessage("Cannot resolve the selected YouTube tracks. Try a different selection.");
+    return;
+  }
   return urls;
 };
 
@@ -69,7 +75,7 @@ const serializeInputs = () => {
   const timestamps = timestampArgs().join(" ");
   if (!timestamps && !isStream(path)) return [`-i "${path}"`];
 
-  return getInputs(path).map((input) =>
+  return getInputs(path)?.map((input) =>
     PureMPV.options.input_seeking
       ? `${timestamps} -i "${input}"`
       : `-i "${input}" ${timestamps}`

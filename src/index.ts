@@ -69,7 +69,7 @@ const getFilePath = () => {
   }
 
   const command = generateCommand();
-  copyToSelection(command);
+  if (command) copyToSelection(command);
 };
 
 const getTimestamp = (options?: { getEndTime: boolean }) => {

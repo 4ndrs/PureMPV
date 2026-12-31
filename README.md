@@ -64,7 +64,9 @@ Cropping coordinates, and set start & end times, can be cancelled by pressing th
 
 In PureMode, press <kbd>ctrl</kbd>+<kbd>shift</kbd>+<kbd>w</kbd> to preview the selected segment and crop in a looping mpv window. Preview passes filenames and stream URLs directly as FFmpeg arguments, including spaces, quotes and dollar signs. The command copied with <kbd>ctrl</kbd>+<kbd>w</kbd> keeps its existing formatting. Check shell quoting before running a copied command.
 
-For YouTube streams, the [source build](#building) keeps long Googlevideo URLs intact when copying or previewing an FFmpeg command. Inputs follow the order mpv supplies.
+For YouTube streams, the [source build](#building) keeps long Googlevideo URLs intact when copying or previewing an FFmpeg command. When mpv’s stock YouTube hook lists every format, both actions use the currently selected tracks in source order. Switching tracks affects the next command. A combined audio and video source appears once.
+
+You can use a separate direct Googlevideo audio or video track on its own, or use one of each. For a combined source, select both its audio and video tracks. If PureMPV cannot match the track selection safely (for example, an external audio track, a manifest, or only part of a combined source), it shows a message and leaves the clipboard and preview alone.
 
 Output seeking can be enabled inserting ```input_seeking=no``` in the configuration file.
 

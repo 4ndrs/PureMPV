@@ -28,6 +28,8 @@ running any clipboard utility or accessing personal media.
   toggling, shared timestamps and exact command text, including whitespace.
 - [Preview](../tests/preview.test.ts) checks stream inputs and mappings, seeking
   order, mute, crop filters and the separate command copied to the clipboard.
+- [YouTube](../tests/youtube.test.ts) checks track selection changes, hidden editions,
+  shared inputs and safe rejection of ambiguous or unsupported catalogs.
 - [Clipboard](../tests/clipboard.test.ts) checks detection order, selection
   arguments, startup failures and unsuccessful exits. The simulated host
   completes copies immediately. The real mpv tests cover callback timing.
@@ -37,7 +39,7 @@ running any clipboard utility or accessing personal media.
   cropbox.
 
 To run just one suite, use `npm test -- tests/crop.test.ts`. Use
-`npm test -- --listTests` to check that Jest discovers the four `.test.ts`
+`npm test -- --listTests` to check that Jest discovers the five `.test.ts`
 suites and leaves `integration.mts` to Node.
 
 Jest 30 and its coverage tooling request older versions of
@@ -61,7 +63,7 @@ FFV1 encoder and Matroska muxer. The preview tests also use `/bin/bash`.
 npm run test:integration
 ```
 
-This rebuilds `dist/main.js` and runs [seven tests](../tests/integration.mts)
+This rebuilds `dist/main.js` and runs [eight tests](../tests/integration.mts)
 in real mpv. CI runs them on Linux and macOS after `npm run check`. The
 fast Jest suite still works without either media tool.
 
@@ -83,6 +85,14 @@ fast Jest suite still works without either media tool.
    timestamps. A prelude in the disposable bundle supplies only `path` and
    `stream-open-filename` while mpv plays the local clip. The video URL exceeds
    5 KiB to exercise MuJS regex limits without contacting a media server.
+8. With a synthetic track list and a YouTube catalog, MuJS must skip a hidden
+   video track, read UTF-8 byte lengths and preserve delimiters in the selected
+   URL through copy and preview. Ctrl+E must still work afterward.
+
+The catalog tests count IDs separately for audio and video across all
+`!delay_open` declarations, including hidden editions. To check a different
+mpv version, compare selected track IDs with the full stock hook EDL after
+changing audio tracks and video editions. Keep live URLs out of logs.
 
 Each test creates a short synthetic clip and a disposable xclip substitute
 in a private temporary directory. mpv uses null outputs, ignores installed
