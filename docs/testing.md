@@ -30,8 +30,9 @@ running any clipboard utility or accessing personal media.
   order, mute, crop filters and the separate command copied to the clipboard.
 - [YouTube](../tests/youtube.test.ts) checks track selection changes, hidden editions,
   shared inputs and safe rejection of ambiguous or unsupported catalogs.
-- [Clipboard](../tests/clipboard.test.ts) checks detection order, selection
-  arguments, startup failures and unsuccessful exits. The simulated host
+- [Clipboard](../tests/clipboard.test.ts) checks session hints, helper
+  preference and fallback, explicit overrides, selection arguments and copy
+  failures without retries. The simulated host
   completes copies immediately. The real mpv tests cover callback timing.
 - [Crop](../tests/crop.test.ts) uses a 1920×1080 video in a 960×540 window by
   default. It checks all four drag directions, crossing the starting point
@@ -63,7 +64,7 @@ FFV1 encoder and Matroska muxer. The preview tests also use `/bin/bash`.
 npm run test:integration
 ```
 
-This rebuilds `dist/main.js` and runs [fourteen tests](../tests/integration.mts)
+This rebuilds `dist/main.js` and runs [fifteen tests](../tests/integration.mts)
 in real mpv. CI runs them on Linux and macOS after `npm run check`. The
 fast Jest suite still works without either media tool.
 
@@ -88,7 +89,7 @@ fast Jest suite still works without either media tool.
 8. With a synthetic track list and a YouTube catalog, MuJS must skip a hidden
    video track, read UTF-8 byte lengths and preserve delimiters in the selected
    URL through copy and preview. Ctrl+E must still work afterward.
-9. With all three helpers on PATH, Ctrl+W must use xclip.
+9. With all three helpers on PATH and no session hints, Ctrl+W must use xclip.
 10. With wl-copy and pbcopy, Ctrl+W must use wl-copy.
 11. With only pbcopy, Ctrl+W must use the clipboard. All three detection
     cases check for quiet startup, exact arguments, input and confirmation.
@@ -97,6 +98,8 @@ fast Jest suite still works without either media tool.
     take priority over wl-copy despite an earlier non-executable xclip.
 14. With no helper on PATH, startup must report one error explaining how
     to make a utility available.
+15. With both `WAYLAND_DISPLAY` and `DISPLAY` set and both Linux helpers
+    installed, Ctrl+W must use wl-copy with `--primary` and leave xclip unused.
 
 The catalog tests count IDs separately for audio and video across all
 `!delay_open` declarations, including hidden editions. To check a different

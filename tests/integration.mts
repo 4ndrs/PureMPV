@@ -75,6 +75,19 @@ for (const { helpers, prefix } of [
   });
 }
 
+test("mpv prefers wl-copy when both Wayland and X11 displays are set", async (t) => {
+  const { command, clipboard, clip, hasMessage } = await startPlayer(t, [], {
+    helpers: ["wl-copy", "xclip"],
+    session: { WAYLAND_DISPLAY: "wayland-test", DISPLAY: ":9999" },
+  });
+  assert.equal(clipboard(), undefined);
+  await command("keypress", "ctrl+w");
+  await expectEventually(clipboard, `--primary\nffmpeg -i "${clip}"`, "wl-copy input");
+  await expectEventually(() => hasMessage("Copied to primary:"), true, "confirmation");
+  assert(!hasMessage("Subprocess failed"));
+  assert(!existsSync(join(dirname(clip), "xclip.input")));
+});
+
 test("mpv skips a non-executable xclip and copies with wl-copy", async (t) => {
   const { command, clipboard, clip } = await startPlayer(t, [], {
     helpers: ["wl-copy"],
@@ -288,19 +301,20 @@ async function expectEventually(
 async function startPlayer(
   t: { after: typeof after },
   options: string[] = [],
-  { filename = "Test clip.mkv", stream, tracks, helpers = ["xclip"], nonExecutable }: {
+  { filename = "Test clip.mkv", stream, tracks, helpers = ["xclip"], nonExecutable, session }: {
     filename?: string;
     stream?: string;
     tracks?: { type: string; id: number; selected: boolean }[];
     helpers?: string[];
     nonExecutable?: string;
+    session?: { WAYLAND_DISPLAY: string; DISPLAY: string };
   } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), "purempv test-"));
   const clip = join(dir, filename);
   const script = join(dir, "PureMPV.js");
   const output = join(dir, helpers[0] + ".input");
-  const env = { HOME: dir, TMPDIR: dir, PATH: ".", LC_ALL: "C" };
+  const env = { HOME: dir, TMPDIR: dir, PATH: ".", LC_ALL: "C", ...session };
   let stop = () => Promise.resolve();
   t.after(async () => {
     try {
