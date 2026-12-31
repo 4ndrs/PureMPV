@@ -11,6 +11,7 @@ type Subprocess = { name: string; args: string[] };
 export function loadPureMPV(
   options: Record<string, boolean | string> = {},
   {
+    env = {} as Record<string, string | undefined>,
     available = ["xclip", "wl-copy", "pbcopy"],
     path = "/media/Test clip.mkv",
     streamOpenFilename = "",
@@ -37,6 +38,7 @@ export function loadPureMPV(
   };
 
   const mp = {
+    utils: { getenv: (name: string) => env[name] },
     options: {
       read_options(defaults: object, id: string) {
         expect(id).toBe("PureMPV");

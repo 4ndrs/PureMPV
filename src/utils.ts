@@ -98,7 +98,13 @@ const getCopyUtility = () => {
     done
     exit 1
   `;
-  for (const utility of ["xclip", "wl-copy", "pbcopy"] as const) {
+  const wayland =
+    mp.utils.getenv("WAYLAND_DISPLAY") ||
+    mp.utils.getenv("XDG_SESSION_TYPE") === "wayland";
+  const utilities = wayland
+    ? (["wl-copy", "xclip", "pbcopy"] as const)
+    : (["xclip", "wl-copy", "pbcopy"] as const);
+  for (const utility of utilities) {
     const { status } = mp.command_native({
       name: "subprocess",
       args: ["/bin/sh", "-c", lookup, "PureMPV", utility],

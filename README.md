@@ -118,12 +118,19 @@ The configuration file is located in ```$HOME/.config/mpv/script-opts/PureMPV.co
 |executable| executable | Specifies which program to prepend to the copied string in PureMode. Default is **ffmpeg**.
 |ffmpeg_params| params| Specifies which params to append to the copied string. Default is **empty**.
 |selection| primary<br>clipboard| Specifies where to copy the string. Default is **primary**.<sup>1</sup>
-|copy_utility| detect<br>xclip<br>wl-copy<br>pbcopy| The default **detect** checks PATH for executable files in order of preference, starting with `xclip`, then `wl-copy`, then `pbcopy`. Set a utility explicitly to skip detection.
+|copy_utility| detect<br>xclip<br>wl-copy<br>pbcopy| The default **detect** prefers `wl-copy` on Wayland and `xclip` otherwise. Set a utility explicitly to skip detection.
 |hide_osc_on_crop| yes<br>no| Specifies if the OSC (On Screen Controller) should be hidden when cropping. Default is **no**.
 |input_seeking| yes<br>no| Specifies if input seeking should be assumed when formatting the timestamps with the inputs. Default is **yes**.
 |box_color| hex color | Specifies the color of the cropbox represented as an #RRGGBB hexadecimal value. Default is **#FF1493**.
 
 1. On macOS, the selection will always be `clipboard`.
+
+PureMPV treats a nonempty `WAYLAND_DISPLAY` as Wayland even when `DISPLAY`
+is also set. If `WAYLAND_DISPLAY` is missing or empty, it checks whether
+`XDG_SESSION_TYPE` is `wayland`. With automatic detection, if the preferred
+utility is missing from PATH or cannot be executed, PureMPV checks the other
+Linux utility, then `pbcopy`. If a copy fails, PureMPV reports the error
+without retrying with another utility.
 
 ##### Keybinding options
 |Option key|Details|
