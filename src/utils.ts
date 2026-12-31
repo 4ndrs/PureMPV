@@ -51,25 +51,38 @@ const copyToSelection = (text: string) => {
       return assertNever(copyUtility);
   }
 
-  const { status } = mp.command_native({
-    name: "subprocess",
-    args,
-    stdin_data: text,
-    detach: true,
-  }) as { status: number };
+  // A background clipboard owner can inherit mpv's output pipes and delay
+  // the callback until the next copy. Keep the pipes on the waiting shell
+  // and pass the utility and its options as arguments. Text stays on stdin.
+  const runCopy = '"$@" >/dev/null 2>&1; exit $?';
+  mp.command_native_async(
+    {
+      name: "subprocess",
+      args: ["/bin/sh", "-c", runCopy, "PureMPV", ...args],
+      stdin_data: text,
+      playback_only: false,
+    },
+    (success, result, error) => {
+      const status = (result as { status?: number } | undefined)?.status;
+      if (success && status === 0) {
+        printMessage(`Copied to ${selection}: ${text}`);
+        return;
+      }
 
-  if (status === -3) {
-    mp.msg.error(`Received status: ${status}`);
-
-    printMessage(
-      `Error occurred during the execution of ${copyUtility}. ` +
-        `Please verify your ${copyUtility} installation.`
-    );
-
-    return;
-  }
-
-  printMessage(`Copied to ${selection}: ${text}`);
+      const detail = error || status || "unknown error";
+      mp.msg.error(`Copy failed with ${copyUtility}: ${detail}`);
+      if (status === -3 || status === 127) {
+        printMessage(
+          `Error occurred during the execution of ${copyUtility}. ` +
+            `Please verify your ${copyUtility} installation.`
+        );
+      } else if (typeof status === "number" && status > 0) {
+        printMessage(`Copy failed: ${copyUtility} exited with status ${status}.`);
+      } else {
+        printMessage(`Copy failed: ${copyUtility} did not finish successfully.`);
+      }
+    }
+  );
 };
 
 const getCopyUtility = () => {

@@ -31,6 +31,8 @@ $ git clone https://github.com/4ndrs/PureMPV.git
 
 The script by default registers the start and end times by pressing <kbd>ctrl</kbd> + <kbd>e</kbd>, and waits until the user presses <kbd>ctrl</kbd> + <kbd>w</kbd> to copy the data to the **primary** selection.
 
+PureMPV shows “Copied” when the clipboard utility exits successfully. If the utility fails to start or exits with an error, PureMPV names it in the error message. You can keep using mpv while the copy runs. If a background process takes over the clipboard and fails later, PureMPV cannot detect that failure.
+
 The script can copy the following by default (PureMode):
 
 - Start & end time - <kbd>ctrl</kbd> + <kbd>e</kbd>

@@ -6,7 +6,7 @@ const bundle = readFileSync("dist/main.js", "utf8");
 type Mouse = { x: number; y: number };
 type Observer = (name: string, point: Mouse) => void;
 type Binding = { key: string; action: () => void };
-type Subprocess = { name: string; args: string[]; stdin_data?: string };
+type Subprocess = { name: string; args: string[] };
 
 export function loadPureMPV(
   options: Record<string, boolean | string> = {},
@@ -15,6 +15,7 @@ export function loadPureMPV(
     path = "/media/Test clip.mkv",
     streamOpenFilename = "",
     mute = false,
+    copyStatus = 0,
     window = { width: 960, height: 540 },
   } = {}
 ) {
@@ -74,16 +75,21 @@ export function loadPureMPV(
         shared = JSON.parse(JSON.stringify(value, (_, item) => item ?? null));
       }
     },
-    command_native({ name, args, stdin_data }: Subprocess) {
+    command_native({ name, args }: Subprocess) {
       expect(name).toBe("subprocess");
-      if (stdin_data !== undefined) {
-        copies.push({ args, text: stdin_data });
-      } else {
-        probes.push(args);
-      }
-      // A missing executable simulates mpv's subprocess startup failure.
+      probes.push(args);
       const utility = args[0] === "command" ? args[2] : args[0];
       return { status: available.includes(utility) ? 0 : -3 };
+    },
+    command_native_async(
+      { name, args, stdin_data }: Subprocess & { stdin_data: string },
+      done: (success: boolean, result: unknown) => void
+    ) {
+      expect(name).toBe("subprocess");
+      // Skip the shell, -c, fixed redirection script and $0.
+      const utilityArgs = args.slice(4);
+      copies.push({ args: utilityArgs, text: stdin_data });
+      done(true, { status: available.includes(utilityArgs[0]) ? copyStatus : -3 });
     },
   };
   runInNewContext(bundle, { mp, print: jest.fn() });

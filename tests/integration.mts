@@ -56,6 +56,77 @@ test("mpv honors a remapped key and clipboard selection outside PureMode", async
   );
 });
 
+test("a clipboard helper can read the command and still fail", async (t) => {
+  const { command, clip, clipboard, hasMessage } = await startPlayer(t);
+  writeFileSync(join(dirname(clip), "xclip"), `#!/bin/sh
+/bin/cat > "$HOME/clipboard"
+exit 7
+`);
+
+  await command("keypress", "ctrl+w");
+  await expectEventually(clipboard, `ffmpeg -i "${clip}"`, "helper input");
+  await expectEventually(
+    () => hasMessage("xclip exited with status 7"),
+    true,
+    "copy failure"
+  );
+  assert(!hasMessage("Copied to"));
+});
+
+test("a missing clipboard helper reports a startup error", async (t) => {
+  const { command, clip, hasMessage } = await startPlayer(t);
+  rmSync(join(dirname(clip), "xclip"));
+  await command("keypress", "ctrl+w");
+  await expectEventually(
+    () => hasMessage("verify your xclip installation"),
+    true,
+    "missing xclip"
+  );
+  assert(!hasMessage("Copied to"));
+});
+
+test("copy stays responsive and reports success while a background owner lives", async (t) => {
+  const { command, clip, hasMessage, timestamps } = await startPlayer(t);
+  const dir = dirname(clip);
+  // Hold the helper until a second binding responds, then leave a child
+  // holding the selection and its inherited file descriptors.
+  writeFileSync(join(dir, "xclip"), `#!/bin/sh
+/bin/cat > /dev/null
+wait_for() {
+  count=0
+  while [ -d "$HOME" ] && [ ! -f "$HOME/$1" ] && [ "$count" -lt 200 ]; do
+    /bin/sleep 0.05
+    count=$((count + 1))
+  done
+}
+: > "$HOME/started"
+wait_for release
+wait_for stop &
+exit 0
+`);
+  try {
+    await command("keypress", "ctrl+w");
+    await expectEventually(
+      () => existsSync(join(dir, "started")),
+      true,
+      "helper startup"
+    );
+    await command("keypress", "ctrl+e");
+    await timestamps("00:00:00.000", null);
+    assert(!hasMessage("Copied to"));
+
+    writeFileSync(join(dir, "release"), "");
+    await expectEventually(
+      () => hasMessage("Copied to primary:"),
+      true,
+      "copy confirmation while the background owner is running"
+    );
+  } finally {
+    writeFileSync(join(dir, "release"), "");
+    writeFileSync(join(dir, "stop"), "");
+  }
+});
+
 test("preview passes the literal filename to FFmpeg and pipes it to looping mpv", async (t) => {
   const { command, clip } = await startPlayer(
     t,
@@ -173,7 +244,7 @@ async function startPlayer(
       "--vo=null",
       "--ao=null",
       "--pause",
-      "--msg-level=all=warn",
+      "--msg-level=all=warn,PureMPV=info",
       "--input-ipc-client=fd://3",
       "--script=" + script,
       ...(options.length ? ["--script-opts=" + options.join(",")] : []),
@@ -182,12 +253,17 @@ async function startPlayer(
     {
       cwd: dir,
       env,
-      stdio: ["ignore", "inherit", "inherit", "pipe"],
+      stdio: ["ignore", "pipe", "inherit", "pipe"],
       timeout: 20000,
       killSignal: "SIGKILL",
     }
   );
   await once(child, "spawn");
+  const messages: string[] = [];
+  assert(child.stdout);
+  createInterface({ input: child.stdout }).on("line", (line) =>
+    messages.push(line)
+  );
   const ipc = child.stdio[3] as Duplex;
   const closed = once(child, "close");
   stop = async () => {
@@ -214,6 +290,7 @@ async function startPlayer(
     property,
     timestamps,
     clip,
+    hasMessage: (text: string) => messages.some((line) => line.includes(text)),
     clipboard: () =>
       existsSync(output) ? readFileSync(output, "utf8") : undefined,
   };
