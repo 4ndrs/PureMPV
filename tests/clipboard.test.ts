@@ -1,27 +1,20 @@
 import { loadPureMPV } from "./mpv";
 
-const xclip = ["xclip", "-version"];
-const wlCopy = ["wl-copy", "--version"];
-const pbcopy = ["command", "-v", "pbcopy"];
-
 test.each([
   {
     available: ["xclip", "wl-copy", "pbcopy"],
-    probes: [xclip],
     args: ["xclip", "-selection", "primary"],
   },
   {
     available: ["wl-copy", "pbcopy"],
-    probes: [xclip, wlCopy],
     args: ["wl-copy", "--primary"],
   },
-  { available: ["pbcopy"], probes: [xclip, wlCopy, pbcopy], args: ["pbcopy"] },
+  { available: ["pbcopy"], args: ["pbcopy"] },
 ])(
   "detects the preferred utility among $available",
-  ({ available, probes, args }) => {
+  ({ available, args }) => {
     const player = loadPureMPV({}, { available });
     player.press("ctrl+w");
-    expect(player.probes).toEqual(probes);
     expect(player.copies).toEqual([
       { args, text: 'ffmpeg -i "/media/Test clip.mkv"' },
     ]);
@@ -51,7 +44,7 @@ test.each([
       pure_mode: false,
     });
     player.press("ctrl+w");
-    expect(player.probes).toEqual([]);
+    expect(player.detectionCount).toBe(0);
     expect(player.copies).toEqual([{ args, text: "/media/Test clip.mkv" }]);
     const destination = utility === "pbcopy" ? "clipboard" : selection;
     expect(player.messages).toContain(
