@@ -36,7 +36,19 @@ running any clipboard utility or accessing personal media.
   on either or both axes, scaling, black bars, rounding, reset and the shared
   cropbox.
 
-To run just one suite, use `npm test -- tests/crop.test.ts`.
+To run just one suite, use `npm test -- tests/crop.test.ts`. Use
+`npm test -- --listTests` to check that Jest discovers the four `.test.ts`
+suites and leaves `integration.mts` to Node.
+
+Jest 30 and its coverage tooling request older versions of
+[`glob`](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) and
+[`minimatch`](https://github.com/advisories/GHSA-c859-jr93-m5j4) with known
+issues. The npm overrides in [package.json](../package.json) select patched
+versions. When upgrading Jest or `test-exclude`, try removing the overrides.
+Check `npm ls glob minimatch`, `npm audit`, test discovery and
+`npm test -- --coverage --coverageDirectory=dist/coverage` before dropping them.
+This coverage check exercises the reporter on the simulated host. It does
+not measure the script loaded in the separate JavaScript context.
 
 ## Real mpv integration
 
