@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
-  copyFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -133,6 +132,40 @@ test("preview passes the literal filename to FFmpeg and pipes it to looping mpv"
     [],
     "Test 'clip' \"A\" $HOME `` \\\\.mkv"
   );
+  const expectPreview = recordPreview(clip);
+  await command("keypress", "ctrl+shift+w");
+  await expectPreview(["-i", clip, "-map", "0:a?", "-map", "0:v?"]);
+});
+
+test("long YouTube streams survive copy and preview in MuJS", async (t) => {
+  const audio = "https://audio.googlevideo.test/videoplayback?itag=140&sig=three%2Ffour";
+  const video = "https://video.googlevideo.test/videoplayback?itag=137&sig=" +
+    "abc%2F12".repeat(640) + "&end=video";
+  const stream = [
+    `edl://!new_stream;!no_clip;!no_chapters;%${audio.length}%${audio}`,
+    `!new_stream;!no_clip;!no_chapters;%${video.length}%${video}`,
+    "!global_tags,title=%25%Synthetic video and audio",
+  ].join(";");
+  const { command, clipboard, clip, timestamps } =
+    await startPlayer(t, [], undefined, stream);
+  const expectPreview = recordPreview(clip);
+
+  await command("keypress", "ctrl+w");
+  await expectEventually(
+    clipboard,
+    `-selection\nprimary\nffmpeg  -i "${audio}"  -i "${video}"`,
+    "stream command"
+  );
+  await command("keypress", "ctrl+shift+w");
+  await expectPreview([
+    "-i", audio, "-i", video,
+    "-map", "0:a?", "-map", "0:v?", "-map", "1:a?", "-map", "1:v?",
+  ]);
+  await command("keypress", "ctrl+e");
+  await timestamps("00:00:00.000", null);
+});
+
+function recordPreview(clip: string) {
   const dir = dirname(clip);
   const output = join(dir, "preview");
   // Exercise the real Bash pipeline with two private argument recorders.
@@ -148,19 +181,20 @@ test("preview passes the literal filename to FFmpeg and pipes it to looping mpv"
     { mode: 0o700 }
   );
 
-  await command("keypress", "ctrl+shift+w");
-  const expected = [
-    "-", "--loop",
-    "-hide_banner", "-i", clip, "-map", "0:a?", "-map", "0:v?",
-    "-map_metadata", "-1", "-map_chapters", "-1", "-f", "matroska",
-    "-c:v", "libx264", "-preset", "ultrafast", "-",
-  ];
-  await expectEventually(
-    () => (existsSync(output) ? readFileSync(output, "utf8") : undefined),
-    expected.join("\0") + "\0",
-    "preview arguments"
-  );
-});
+  return (args: string[]) => {
+    const expected = [
+      "-", "--loop",
+      "-hide_banner", ...args,
+      "-map_metadata", "-1", "-map_chapters", "-1", "-f", "matroska",
+      "-c:v", "libx264", "-preset", "ultrafast", "-",
+    ];
+    return expectEventually(
+      () => (existsSync(output) ? readFileSync(output, "utf8") : undefined),
+      expected.join("\0") + "\0",
+      "preview arguments"
+    );
+  };
+}
 
 async function expectEventually(
   read: () => unknown,
@@ -180,7 +214,8 @@ async function expectEventually(
 async function startPlayer(
   t: { after: typeof after },
   options: string[] = [],
-  filename = "Test clip.mkv"
+  filename = "Test clip.mkv",
+  stream?: string
 ) {
   const dir = mkdtempSync(join(tmpdir(), "purempv-"));
   const clip = join(dir, filename);
@@ -222,7 +257,16 @@ async function startPlayer(
       killSignal: "SIGKILL",
     }
   );
-  copyFileSync("dist/main.js", script);
+  // Play the local clip and expose only the two stream properties to PureMPV.
+  const prelude = stream ? `"use strict";
+  (function (get) {
+    mp.get_property = function (key) {
+      if (key === "path") return "https://www.youtube.test/watch?v=example";
+      if (key === "stream-open-filename") return ${JSON.stringify(stream)};
+      return get.apply(mp, arguments);
+    };
+  })(mp.get_property);\n` : "";
+  writeFileSync(script, prelude + readFileSync("dist/main.js", "utf8"));
   writeFileSync(
     join(dir, "xclip"),
     `#!/bin/sh
