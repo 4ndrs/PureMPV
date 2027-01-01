@@ -16,7 +16,8 @@
   },
   "jest": {
     "preset": "ts-jest",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "watchman": false
   },
   "repository": {
     "type": "git",
