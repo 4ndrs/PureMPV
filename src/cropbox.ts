@@ -12,7 +12,7 @@ const { cropBox } = PureMPV;
 const overlay = mp.create_osd_overlay("ass-events");
 
 const getCrop = () => {
-  if (PureMPV.options.pure_mode && !cropBox.isCropping && boxIsSet(cropBox)) {
+  if (PureMPV.options.pure_mode && getConfirmedCrop()) {
     resetCrop();
     return;
   }
@@ -222,4 +222,7 @@ const boxIsSet = (box: Box): box is Required<Box> =>
   typeof box.constX === "number" &&
   typeof box.constY === "number";
 
-export { getCrop, boxIsSet };
+const getConfirmedCrop = () =>
+  !cropBox.isCropping && boxIsSet(cropBox) ? cropBox : undefined;
+
+export { getCrop, getConfirmedCrop };

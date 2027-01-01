@@ -1,6 +1,6 @@
 import { getPath, printMessage } from "./utils";
 import { getStreamUrls } from "./streams";
-import { boxIsSet } from "./cropbox";
+import { getConfirmedCrop } from "./cropbox";
 
 import PureMPV from "./purempv";
 
@@ -86,9 +86,9 @@ const serializeInputs = () => {
   return [...inputs.map((input) => `-i "${input}"`), timestamps];
 };
 
-const cropArgs = () =>
-  boxIsSet(PureMPV.cropBox)
-    ? ["-lavfi", `crop=${PureMPV.cropBox.toString()}`]
-    : [];
+const cropArgs = () => {
+  const crop = getConfirmedCrop();
+  return crop ? ["-lavfi", `crop=${crop.toString()}`] : [];
+};
 
 export { preview, generateCommand };

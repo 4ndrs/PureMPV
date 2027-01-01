@@ -123,3 +123,50 @@ test.each([
     );
   }
 );
+
+test("marking a timestamp while drawing shares only the timestamp until confirmation", () => {
+  const player = loadPureMPV();
+  player.move(50, 30);
+  player.press("c");
+  player.move(210, 120);
+  player.seek(12);
+  player.press("ctrl+e");
+
+  const timestamps = { start: "00:00:12.000", end: null };
+  expect(player.shared).toStrictEqual({ cropbox: emptyCrop, timestamps });
+
+  player.press("c");
+  expect(player.shared).toStrictEqual({
+    cropbox: { w: 320, h: 180, x: 100, y: 60 },
+    timestamps,
+  });
+});
+
+test.each([false, true])(
+  "copy and preview wait for crop confirmation (timestamp marked: %s)",
+  (marked) => {
+    const player = loadPureMPV();
+    player.move(50, 30);
+    player.press("c");
+    player.move(210, 120);
+    if (marked) {
+      player.seek(12);
+      player.press("ctrl+e");
+    }
+
+    player.press("ctrl+w");
+    player.press("ctrl+shift+w");
+    const command = marked
+      ? 'ffmpeg -ss 00:00:12.000 -i "/media/Test clip.mkv"'
+      : 'ffmpeg -i "/media/Test clip.mkv"';
+    expect(player.copies[0].text).toBe(command);
+    expect(player.runs[0]).not.toContain("-lavfi");
+    expect(player.runs[0]).toContain("0:v?");
+
+    player.press("c");
+    player.press("ctrl+w");
+    player.press("ctrl+shift+w");
+    expect(player.copies[1].text).toBe(command + " -lavfi crop=320:180:100:60");
+    expect(player.runs[1].slice(-2)).toEqual(["-lavfi", "crop=320:180:100:60"]);
+  }
+);
