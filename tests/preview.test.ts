@@ -75,3 +75,56 @@ test("muted cropped preview preserves output seeking and ignores clipboard optio
     'custom -i "/media/Test clip.mkv" -to 00:00:08.000 -lavfi crop=320:180:100:60 out.mkv'
   );
 });
+
+describe.each([
+  [video, audio],
+  [audio, video],
+])("output seeking with %s first", (first, second) => {
+  const sources = { ...stream, streamOpenFilename: `edl://${first};${second}` };
+
+  test("no marks preserve command spacing and preview mappings", () => {
+    const player = loadPureMPV({ input_seeking: false }, sources);
+    player.press("ctrl+w");
+    player.press("ctrl+shift+w");
+    expect(player.copies[0].text).toBe(`ffmpeg -i "${first}"  -i "${second}"`);
+    expect(player.runs[0].slice(4)).toEqual([
+      "-hide_banner", "-i", first, "-i", second,
+      "-map", "0:a?", "-map", "0:v?",
+      "-map", "1:a?", "-map", "1:v?",
+    ]);
+  });
+
+  test.each([
+    { start: "00:00:10.000", end: null, args: ["-ss", "00:00:10.000"] },
+    { start: null, end: "00:00:25.000", args: ["-to", "00:00:25.000"] },
+    {
+      start: "00:00:10.000",
+      end: "00:00:25.000",
+      args: ["-ss", "00:00:10.000", "-to", "00:00:25.000"],
+    },
+  ])("seeks once after both inputs for $start to $end", ({ start, end, args }) => {
+    const player = loadPureMPV({ input_seeking: false }, sources);
+    if (start) {
+      player.seek(10);
+      player.press("ctrl+e");
+    }
+    if (end) {
+      player.seek(25);
+      player.press("ctrl+shift+e");
+    }
+    player.press("ctrl+w");
+    expect(player.copies[0].text).toBe(
+      `ffmpeg -i "${first}" -i "${second}" ${args.join(" ")}`
+    );
+    player.press("ctrl+shift+w");
+    expect(player.runs[0].slice(4)).toEqual([
+      "-hide_banner", "-i", first, "-i", second, ...args,
+      "-map", "0:a?", "-map", "0:v?",
+      "-map", "1:a?", "-map", "1:v?",
+    ]);
+    expect(player.shared).toStrictEqual({
+      cropbox: { w: null, h: null, x: null, y: null },
+      timestamps: { start, end },
+    });
+  });
+});
