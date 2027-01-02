@@ -5,12 +5,17 @@ import { getConfirmedCrop } from "./cropbox";
 import PureMPV from "./purempv";
 
 const preview = () => {
-  printMessage("Processing preview");
-
-  const inputs = getInputs(getPath());
-  if (!inputs) return;
+  const streams = getInputs(getPath());
+  if (!streams) return;
+  const muted = mp.get_property("mute") === "yes";
+  if (streams.audioOnly && muted) {
+    printMessage("Unmute to preview audio only.");
+    return;
+  }
+  const inputs = streams.urls;
   const timestamps = timestampArgs();
-  const crop = cropArgs();
+  const { args: crop, notice } = cropArgs(streams.audioOnly);
+  printMessage(notice || "Processing preview");
   const args = ["-hide_banner"];
 
   inputs.forEach((input) => {
@@ -24,7 +29,7 @@ const preview = () => {
     if (!crop.length) args.push("-map", `${index}:v?`);
   });
   args.push(...crop);
-  if (mp.get_property("mute") === "yes") args.push("-an");
+  if (muted) args.push("-an");
 
   // Bash connects the pipe. Its first argument is $0, then "$@" forwards
   // each FFmpeg argument literally, including paths and stream URLs.
@@ -37,11 +42,16 @@ const preview = () => {
 const generateCommand = () => {
   const program = PureMPV.options.executable;
   const params = PureMPV.options.ffmpeg_params;
-  const inputs = serializeInputs();
-  if (!inputs) return;
-  const cropLavfi = cropArgs().join(" ");
+  const path = getPath();
+  const streams = getInputs(path);
+  if (!streams) return;
+  const inputs = serializeInputs(path, streams.urls);
+  const { args, notice } = cropArgs(streams.audioOnly);
 
-  return `${program} ${inputs.join(" ")} ${cropLavfi} ${params}`.trim();
+  return {
+    text: `${program} ${inputs.join(" ")} ${args.join(" ")} ${params}`.trim(),
+    notice,
+  };
 };
 
 const timestampArgs = () => {
@@ -55,28 +65,25 @@ const timestampArgs = () => {
 const isStream = (path: string) => /^https?:\/\//.test(path);
 
 const getInputs = (path: string) => {
-  if (!isStream(path)) return [path];
+  if (!isStream(path)) return { urls: [path], audioOnly: false };
 
-  const urls = getStreamUrls(path);
-  if (!urls) {
+  const streams = getStreamUrls(path);
+  if (!streams) {
     throw new Error(
       "FIX ME: Unable to parse the stream urls. Source is unknown",
     );
   }
-  if (!urls.length) {
+  if (!streams.urls.length) {
     printMessage("Cannot resolve the selected YouTube tracks. Try a different selection.");
     return;
   }
-  return urls;
+  return streams;
 };
 
-const serializeInputs = () => {
-  const path = getPath();
+const serializeInputs = (path: string, inputs: string[]) => {
   const timestamps = timestampArgs().join(" ");
   if (!timestamps && !isStream(path)) return [`-i "${path}"`];
 
-  const inputs = getInputs(path);
-  if (!inputs) return;
   if (PureMPV.options.input_seeking) {
     return inputs.map((input) => `${timestamps} -i "${input}"`);
   }
@@ -86,9 +93,11 @@ const serializeInputs = () => {
   return [...inputs.map((input) => `-i "${input}"`), timestamps];
 };
 
-const cropArgs = () => {
+const cropArgs = (audioOnly: boolean) => {
   const crop = getConfirmedCrop();
-  return crop ? ["-lavfi", `crop=${crop.toString()}`] : [];
+  if (!crop) return { args: [] };
+  if (audioOnly) return { args: [], notice: "Audio only. Saved crop skipped." };
+  return { args: ["-lavfi", `crop=${crop.toString()}`] };
 };
 
 export { preview, generateCommand };

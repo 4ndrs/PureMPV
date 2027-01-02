@@ -1,6 +1,6 @@
 import PureMPV from "./purempv";
 
-const copyToSelection = (text: string) => {
+const copyToSelection = (text: string, notice?: string) => {
   let { copy_utility: copyUtility, selection } = PureMPV.options;
 
   if (
@@ -65,7 +65,9 @@ const copyToSelection = (text: string) => {
     (success, result, error) => {
       const status = (result as { status?: number } | undefined)?.status;
       if (success && status === 0) {
-        printMessage(`Copied to ${selection}: ${text}`);
+        printMessage(notice
+          ? `Command copied to ${selection}. ${notice}`
+          : `Copied to ${selection}: ${text}`);
         return;
       }
 
