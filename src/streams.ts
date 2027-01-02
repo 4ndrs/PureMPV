@@ -1,7 +1,7 @@
 import { edlUrls } from "./catalog";
 
 /**
- * Returns a list of media stream urls if the source is known
+ * Only format lists identify standalone audio reliably.
  */
 const getStreamUrls = (path: string) => {
   const source = getSource(path);
@@ -16,7 +16,7 @@ const getStreamUrls = (path: string) => {
       if (openStream.indexOf("edl://") === 0) {
         return edlUrls(openStream);
       }
-      return getUrls(openStream.split(";"), "googlevideo");
+      return { urls: getUrls(openStream.split(";"), "googlevideo"), audioOnly: false };
     }
   }
 };

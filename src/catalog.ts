@@ -54,9 +54,19 @@ const ordinaryDirectives = ["!new_stream", "!no_clip", "!no_chapters", "!global_
 
 export const edlUrls = (edl: string) => {
   const rows = records(edl);
-  if (!rows) return [];
-  if (rows.some(([firstField]) => firstField === "!delay_open")) return selectedUrls(rows);
+  if (rows?.some(([firstField]) => firstField === "!delay_open")) {
+    const selected = mp.get_property_native("track-list")?.filter(
+      track => track.selected && track.type !== "sub"
+    ) || [];
+    return {
+      urls: selectedUrls(rows, selected),
+      audioOnly: selected.length === 1 && selected[0].type === "audio",
+    };
+  }
+  return { urls: rows ? ordinaryUrls(rows) : [], audioOnly: false };
+};
 
+const ordinaryUrls = (rows: string[][]) => {
   // Track metadata without declarations cannot establish track IDs.
   if (rows.some(([firstField]) =>
     firstField.charAt(0) === "!" && ordinaryDirectives.indexOf(firstField) === -1
@@ -76,7 +86,7 @@ export const edlUrls = (edl: string) => {
   return inputs.filter(url => url.indexOf("googlevideo") !== -1);
 };
 
-const selectedUrls = (rows: string[][]) => {
+const selectedUrls = (rows: string[][], selected: mp.TrackInfo[]) => {
   // The stock hook pairs each declaration with metadata. A missing half
   // can make a combined source appear to contain just one track.
   if (rows.some(([field]) => field === "!track_meta")) {
@@ -86,10 +96,7 @@ const selectedUrls = (rows: string[][]) => {
     }
   }
 
-  const selected = mp.get_property_native("track-list")?.filter(
-    track => track.selected && track.type !== "sub"
-  );
-  if (!selected?.length || selected.some(track => track.external)) return [];
+  if (!selected.length || selected.some(track => track.external)) return [];
 
   if (selected.length > 2) return [];
   if (selected.length === 2 && selected[0].type === selected[1].type) return [];

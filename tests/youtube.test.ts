@@ -22,7 +22,11 @@ const catalog = "edl://" + [
   source(video, "video"),
   source(audio, "audio"),
 ].join(";");
-const playerFor = (streamOpenFilename = catalog) => loadPureMPV({}, {
+const playerFor = (
+  streamOpenFilename = catalog,
+  options: { mute?: boolean; copyStatus?: number } = {}
+) => loadPureMPV({}, {
+  ...options,
   path: "https://watch.youtube.test/watch?v=fixture",
   streamOpenFilename,
 });
@@ -185,3 +189,143 @@ test("query escapes in named and unnamed URLs stay literal", () => {
   player.press("ctrl+w");
   expect(player.copies[0].text).toBe(`ffmpeg  -i "${a}"  -i "${v}"`);
 });
+
+const audioOnly = [{ type: "audio", id: 3, selected: true }];
+const videoOnly = [{ type: "video", id: 3, selected: true }];
+
+const saveCrop = (player: ReturnType<typeof playerFor>) => {
+  player.move(50, 30);
+  player.press("c");
+  player.move(210, 120);
+  player.press("c");
+};
+
+test("standalone audio keeps ordinary copy and preview until a crop is confirmed", () => {
+  const player = playerFor();
+  player.setTracks(audioOnly);
+  for (const drawing of [false, true]) {
+    if (drawing) {
+      player.press("c");
+      player.move(210, 120);
+    }
+    player.press("ctrl+w");
+    player.press("ctrl+shift+w");
+    const command = `ffmpeg  -i "${audio}"`;
+    expect(player.copies.at(-1)?.text).toBe(command);
+    expect(player.messages.slice(-2)).toEqual([
+      `Copied to primary: ${command}`, "Processing preview",
+    ]);
+    expect(player.runs.at(-1)?.slice(4)).toEqual([
+      "-hide_banner", "-i", audio, "-map", "0:a?", "-map", "0:v?",
+    ]);
+  }
+});
+
+test("muted copy skips the saved crop only for standalone audio", () => {
+  const player = playerFor(catalog, { mute: true });
+  player.setTracks(videoOnly);
+  saveCrop(player);
+  player.press("ctrl+e");
+  const saved = player.shared;
+  player.setTracks(audioOnly);
+  player.press("ctrl+w");
+  expect(player.copies[0].text).toBe(`ffmpeg -ss 00:00:00.000 -i "${audio}"`);
+  expect(player.messages.at(-1)).toBe(
+    "Command copied to primary. Audio only. Saved crop skipped."
+  );
+  player.setTracks(videoOnly);
+  player.press("ctrl+w");
+  expect(player.copies[1].text).toBe(
+    `ffmpeg -ss 00:00:00.000 -i "${video}" -lavfi crop=320:180:100:60`
+  );
+  expect(player.shared).toEqual(saved);
+});
+
+test("preview skips the saved crop for audio and restores it when video returns", () => {
+  const player = playerFor();
+  player.setTracks(videoOnly);
+  saveCrop(player);
+  const saved = player.shared;
+  player.setTracks(audioOnly);
+  player.press("ctrl+shift+w");
+  expect(player.runs[0].slice(4)).toEqual([
+    "-hide_banner", "-i", audio, "-map", "0:a?", "-map", "0:v?",
+  ]);
+  expect(player.messages.at(-1)).toMatch(/audio only.*crop skipped/i);
+  player.setTracks([...videoOnly, ...audioOnly]);
+  player.press("ctrl+shift+w");
+  expect(player.runs[1].slice(4)).toEqual([
+    "-hide_banner", "-i", video, "-i", audio,
+    "-map", "0:a?", "-map", "1:a?", "-lavfi", "crop=320:180:100:60",
+  ]);
+  expect(player.messages.at(-1)).toBe("Processing preview");
+  player.setTracks(audioOnly);
+  player.press("ctrl+w");
+  expect(player.copies[0].text).toBe(`ffmpeg  -i "${audio}"`);
+  expect(player.shared).toEqual(saved);
+});
+
+test("muted audio cannot preview with or without a crop and video stays muted", () => {
+  const player = playerFor(catalog, { mute: true });
+  player.setTracks(audioOnly);
+  player.press("ctrl+shift+w");
+  expect(player.runs).toEqual([]);
+  expect(player.messages.at(-1)).toMatch(/unmute.*audio only/i);
+  player.press("ctrl+w");
+  expect(player.copies[0].text).toBe(`ffmpeg  -i "${audio}"`);
+
+  player.setTracks(videoOnly);
+  saveCrop(player);
+  player.setTracks(audioOnly);
+  player.press("ctrl+shift+w");
+  expect(player.runs).toEqual([]);
+  expect(player.messages.at(-1)).toMatch(/unmute.*audio only/i);
+  player.setTracks([
+    { type: "audio", id: 2, selected: true },
+    { type: "video", id: 2, selected: true },
+  ]);
+  player.press("ctrl+shift+w");
+  expect(player.runs[0].slice(4)).toEqual([
+    "-hide_banner", "-i", muxed, "-map", "0:a?", "-lavfi", "crop=320:180:100:60", "-an",
+  ]);
+});
+
+test("failed audio copy reports the helper error instead of a crop notice", () => {
+  const player = playerFor(catalog, { copyStatus: 7 });
+  player.setTracks(videoOnly);
+  saveCrop(player);
+  player.setTracks(audioOnly);
+  player.press("ctrl+w");
+  expect(player.copies[0].text).toBe(`ffmpeg  -i "${audio}"`);
+  expect(player.messages.at(-1)).toBe("Copy failed: xclip exited with status 7.");
+});
+
+test("muted audio from a partial muxed selection still fails resolution", () => {
+  const player = playerFor(catalog, { mute: true });
+  player.setTracks(videoOnly);
+  saveCrop(player);
+  player.setTracks([{ type: "audio", id: 2, selected: true }]);
+  player.press("ctrl+w");
+  player.press("ctrl+shift+w");
+  expect(player.copies).toEqual([]);
+  expect(player.runs).toEqual([]);
+  expect(player.messages.slice(-2)).toEqual([
+    expect.stringContaining("selected YouTube tracks"),
+    expect.stringContaining("selected YouTube tracks"),
+  ]);
+});
+
+test.each([audio, `edl://${field(audio)}`])(
+  "without format declarations %s keeps the original crop and mute behavior",
+  stream => {
+    const player = playerFor(stream, { mute: true });
+    player.setTracks(audioOnly);
+    saveCrop(player);
+    player.press("ctrl+w");
+    player.press("ctrl+shift+w");
+    expect(player.copies[0].text).toBe(`ffmpeg  -i "${audio}" -lavfi crop=320:180:100:60`);
+    expect(player.runs[0].slice(4)).toEqual([
+      "-hide_banner", "-i", audio, "-map", "0:a?", "-lavfi", "crop=320:180:100:60", "-an",
+    ]);
+  }
+);
